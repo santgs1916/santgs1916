@@ -1,0 +1,4 @@
+// node full.js SALIDA_DIR t1 t2 ...  -> fotogramas a resolución completa, con tiempos
+const {chromium}=require('playwright');const fs=require('fs');
+(async()=>{const[dir,...ts]=process.argv.slice(2);fs.mkdirSync(dir,{recursive:true});const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage();p.on('pageerror',e=>console.log('ERR',e.message));p.on('console',m=>{if(['error','warning'].includes(m.type()))console.log('>',m.text())});await p.goto('http://127.0.0.1:8123/index.html');await p.waitForFunction('window.ready===true',null,{timeout:60000});
+for(const t of ts){const a=Date.now();const u=await p.evaluate(([t])=>window.full(t,.95),[+t]);fs.writeFileSync(`${dir}/f_${(+t).toFixed(2)}.jpg`,Buffer.from(u.split(',')[1],'base64'));console.log(t,Date.now()-a,'ms')}await b.close()})();

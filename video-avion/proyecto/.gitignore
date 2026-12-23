@@ -1,0 +1,7 @@
+node_modules/
+frames/
+salida/
+__pycache__/
+audio/*.wav
+audio/*.npz
+package-lock.json

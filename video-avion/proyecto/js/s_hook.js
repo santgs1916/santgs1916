@@ -1,0 +1,45 @@
+import {lerp,clamp,ss,lin,easeOut,easeIn,easeIO,back,spring,rng,hash,vnoise,cvs,rgba,mix,rr,TAU,D2R} from './util.js';
+import {W,H,K,F,P,w0,w1,gold,glowText,pill,flap,lock,dust,speedLines,zoomBlur,flash,measure} from './ui.js';
+import {THREE,E,gl,plane,mk,once,cam,look,shake,snap,toScreen,flare,dusk,setPlane} from './stage.js';
+// ---- 1a: el avión despega hacia la cámara ----
+export function front(c,t,T){const s=dusk(),C=once('camA',()=>cam(54));const u=t-T.a,D=T.b-T.a;const x=lerp(-112,3,Math.pow(u/D,1.06)),alt=lerp(1.6,18,ss(.0,1.15,u/D)*.9+.1*u/D),pit=lerp(5.5,11.5,ss(0,.6,u/D))*D2R;
+ setPlane(s,[x,5.98+alt,0],[Math.sin(t*1.3)*.012,0,pit],{gear:1,flap:.55,land:1,fan:-t*70,blur:.85,flex:lerp(.4,.9,u/D),strobe:(t%1)<.06?1:0,beacon:.5+.5*Math.sin(t*9)},.9);
+ const h=shake(t,.05+.10*ss(.55,1,u/D),9,1);const ty=lerp(9,20,ss(0,.55,u/D)),lx=lerp(-60,-4,ss(.35,1,u/D));look(C,[h[0],1.5+h[1],-4.2+h[2]],[lx,ty+lerp(-1.5,17,ss(.45,1,u/D)),lerp(-1.2,-1.4,u/D)],-.03+.02*u);
+ const im=snap(s,C);const q=ss(.45,1,u/D);if(q>.02)zoomBlur(c,im,{k:.10*q,n:6,x:W/2,y:H*.45});else c.drawImage(im,0,0,W,H);
+ for(const z of[3.6,-3.6]){const p=plane();const v=new THREE.Vector3(9.8,-1.5,z).applyMatrix4(p.matrixWorld);const[a,b,k]=toScreen(v.toArray(),C);const d=C.position.distanceTo(v);if(k<1&&d>22)flare(c,a,b,clamp(24000/d,120,560),'#ffe2b0',.8*ss(20,60,d))}
+ speedLines(c,t,{x:W/2,y:H*.42,n:34,a:.30*q+.05,r0:460,col:'#ffe6c4'});
+ // contador 400 toneladas
+ const a=w0('h1',5),b=w0('h1',6);const p=lin(a-.08,a+.10,t);if(p>0){const n=Math.round(400*easeOut(lin(a-.08,b+.02,t),2.4));const k=lerp(.6,1,back(p,2.2))*(1+.05*Math.exp(-Math.max(0,t-b)*9)*(t>b?1:0));c.save();c.globalAlpha=clamp(p*2);gold(c,String(n),W/2,1330,300,{k});const p2=lin(b-.03,b+.12,t);if(p2>0){c.globalAlpha=p2;gold(c,'TONELADAS',W/2,1452,112,{k:lerp(.8,1,back(p2)),hue:'white'})}c.restore()}}
+// ---- 1b: se aleja subiendo ----
+export function rear(c,t,T){const s=dusk(),C=once('camB',()=>cam(50));const u=(t-T.a),D=T.b-T.a;const x=26+u*88,alt=21+u*12.5;
+ setPlane(s,[x,5.98+alt,0],[lerp(-.02,.05,u/D),0,12.5*D2R],{gear:1,flap:.55,land:.3,fan:-t*70,blur:.85,flex:.9,strobe:(t%1)<.06?1:0,beacon:.5+.5*Math.sin(t*9)},.5);
+ const h=shake(t,.10*Math.exp(-u*1.6)+.02,8,3);look(C,[h[0],1.5+h[1],-2.4+h[2]],[x*.92,lerp(17,31,u/D),lerp(-1,1.5,u/D)],.02);
+ const im=snap(s,C);const q=1-ss(0,.45,u);if(q>.02)zoomBlur(c,im,{k:.12*q,n:6,x:W/2,y:H*.42});else c.drawImage(im,0,0,W,H);
+ const sv=[C.position.x+900,C.position.y+900*.055,90];const[a,b]=toScreen(sv,C);flare(c,a,b,820,'#ffc27a',.62);
+ // estela de aire caliente / remolinos en las puntas
+ c.save();c.globalCompositeOperation='screen';for(const z of[31,-31]){c.beginPath();for(let i=0;i<=22;i++){const d=i*5.5;const v=[x-18-d,5.98+alt-2.6-d*.10*1.0-d*.2126+(i?0:0)+d*.2217-d*.0,z+Math.sin(d*.09+t*9)*.5];const q2=toScreen(v,C);if(q2[2]>1)break;i?c.lineTo(q2[0],q2[1]):c.moveTo(q2[0],q2[1])}c.strokeStyle='rgba(255,236,214,.30)';c.lineWidth=5;c.stroke()}c.restore();
+ const p=1;}
+// ---- 1c: la moneda se cae ----
+export const coinTex=()=>once('coinTex',()=>{const S=1024,[cc,g]=cvs(S,S),[bc,b]=cvs(S,S);for(const[q,B]of[[g,0],[b,1]]){q.fillStyle=B?'#707070':'#ecbc50';q.fillRect(0,0,S,S);q.translate(S/2,S/2);const ring=(r0,r1,col)=>{q.beginPath();q.arc(0,0,r1,0,TAU);q.arc(0,0,r0,0,TAU,true);q.fillStyle=col;q.fill()};ring(452,512,B?'#f2f2f2':'#ffe08c');ring(430,452,B?'#4a4a4a':'#c48a22');for(let i=0;i<72;i++){const a=i/72*TAU;q.beginPath();q.arc(Math.cos(a)*404,Math.sin(a)*404,9,0,TAU);q.fillStyle=B?'#dcdcdc':'#ffe9a8';q.fill()}
+  q.font='900 520px Figtree';q.textAlign='center';q.textBaseline='middle';q.fillStyle=B?'#f4f4f4':'#ffeeb4';if(!B){q.shadowColor='rgba(90,50,0,.8)';q.shadowBlur=18;q.shadowOffsetY=10}else{q.shadowColor='#f4f4f4';q.shadowBlur=10}q.fillText('1',-6,34);q.shadowColor='transparent';q.shadowOffsetY=0;q.font='800 62px Figtree';const txt='★ UNA MONEDA ★ UNA MONEDA ';for(let i=0;i<txt.length;i++){const a=i/txt.length*TAU-Math.PI/2;q.save();q.rotate(a+Math.PI/2);q.fillText(txt[i],0,-322);q.restore()}q.setTransform(1,0,0,1,0,0)}
+ const m=new THREE.CanvasTexture(cc);m.colorSpace=THREE.SRGBColorSpace;m.anisotropy=8;const n=new THREE.CanvasTexture(bc);n.anisotropy=8;return[m,n]});
+export const makeCoin=(R=.5,h=.075)=>{const[m,n]=coinTex();const face=new THREE.MeshStandardMaterial({map:m,bumpMap:n,bumpScale:7,metalness:.94,roughness:.26,color:'#fff0c4'});const[ec,eg]=cvs(1024,32);eg.fillStyle='#e0a638';eg.fillRect(0,0,1024,32);for(let i=0;i<128;i++){eg.fillStyle='rgba(80,45,0,.75)';eg.fillRect(i*8,3,3.4,26)}const et=new THREE.CanvasTexture(ec);et.colorSpace=THREE.SRGBColorSpace;et.anisotropy=8;const edge=new THREE.MeshStandardMaterial({map:et,metalness:.9,roughness:.32});const g=new THREE.CylinderGeometry(R,R,h,96,1);const M=new THREE.Mesh(g,[edge,face,face]);return M};
+const asphalt=()=>once('asphalt',()=>{const S=1024,[c,g]=cvs(S,S);const r=rng(33);g.fillStyle='#332f3a';g.fillRect(0,0,S,S);for(let i=0;i<26000;i++){const v=r();g.fillStyle=v>.5?`rgba(${150+r()*80},${130+r()*70},${130+r()*70},${.10+.35*r()})`:`rgba(8,6,12,${.2+.4*r()})`;g.beginPath();g.arc(r()*S,r()*S,.6+r()*r()*4.2,0,TAU);g.fill()}const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;const[a,q]=cvs(256,256);const l=q.createRadialGradient(128,128,30,128,128,126);l.addColorStop(0,'#fff');l.addColorStop(.55,'#ddd');l.addColorStop(1,'#000');q.fillStyle=l;q.fillRect(0,0,256,256);return new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshStandardMaterial({map:t,alphaMap:new THREE.CanvasTexture(a),bumpMap:t,bumpScale:3,transparent:true,roughness:.78,depthWrite:false}))});
+export function coin(c,t,T){const s=dusk(),C=once('camC',()=>cam(38,.02));const u=t-T.a,D=T.b-T.a;const hit=w0('h1',12)+.20;            // instante del golpe
+ const X0=26+(T.a-T.a0)*88;const x=X0+u*70;setPlane(s,[x+40,5.98+34+u*13,-9],[.05,0,12*D2R],{gear:1,flap:.4,land:0,fan:-t*70,blur:.85,flex:.9,strobe:(t%1)<.06?1:0},0);
+ // cámara a ras de suelo; escala: la moneda mide 1 m "de estudio" a 3.2 m
+ const R=.5,h=.075;const py=(tt)=>{const g=9.8*1.15;if(tt<hit){const d=hit-tt;const apex=.62;return R*.55+ (d<apex?3.05-(g/2)*Math.pow(apex-d,2)*(3.05/(g/2*apex*apex)):3.05-Math.pow(d-apex,2)*7)}const e=tt-hit,B=.36;if(e<B)return R*.55+.62*4*(e/B)*(1-e/B)*.9;return h/2+.02};
+ const y=py(t);const k=.034;const fall=ss(hit-.62,hit,t);const cy=lerp(2.75,.74,ss(hit-.55,hit+.05,t));const sh=t>hit?Math.exp(-(t-hit)*11)*.03*Math.sin((t-hit)*90):0;
+ const S=x0=>x0; const cx=0;look(C,[cx,(.62+sh)*1+.18,-7],[3.6,cy+sh,-7],0);
+ // fondo (pista) borroso
+ const im=snap(s,C,{scale:.4});c.save();c.filter='blur(13px)';c.drawImage(im,-40,-70,W+80,H+140);c.restore();c.save();c.globalAlpha=.30;c.fillStyle='#150a24';c.fillRect(0,0,W,H);c.restore();
+ // moneda enfocada en pasada aparte
+ const cs=once('coinScene',()=>{const s2=new THREE.Scene();s2.environment=s.environment;s2.environmentIntensity=1.5;const d=new THREE.DirectionalLight('#ffd2a0',4.2);d.position.set(6,5,4);s2.add(d);const d2=new THREE.DirectionalLight('#ffffff',2.2);d2.position.set(-6,4,-3);s2.add(d2);s2.add(new THREE.HemisphereLight('#b9a4e6','#40304a',1.4));const m=makeCoin(R,h);s2.add(m);const a=asphalt();a.rotation.x=-Math.PI/2;a.scale.set(5.6,5.6,1);a.position.set(3.5,0,-7);s2.add(a);const[qc,q]=cvs(128,128);const l=q.createRadialGradient(64,64,4,64,64,62);l.addColorStop(0,'rgba(0,0,0,.85)');l.addColorStop(.5,'rgba(0,0,0,.45)');l.addColorStop(1,'rgba(0,0,0,0)');q.fillStyle=l;q.fillRect(0,0,128,128);const b=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(qc),transparent:true,depthWrite:false}));b.rotation.x=-Math.PI/2;b.position.set(3.4,.004,-7);s2.add(b);s2.userData={m,b};return s2});
+ const{m,b}=cs.userData;m.position.set(3.4,y,-7);const e=t-hit;m.rotation.order='YXZ';
+ if(e<0){m.rotation.set(Math.PI/2+(t-hit)*17+.5,.95,0)}else if(e<.36){m.rotation.set(Math.PI/2+.5+e*13,.95+e*3,0)}else{const d=e-.36,am=.62*Math.exp(-d*4.2),w=d*(22+d*30);m.rotation.set(0,0,0);m.rotation.set(Math.cos(w)*am,0,Math.sin(w)*am);m.position.y=h/2+R*Math.sin(am)*.98}
+ b.scale.setScalar(lerp(2.4,1.25,ss(2.5,.2,y)));b.material.opacity=lerp(.12,.85,ss(2.2,.1,y));
+ c.drawImage(snap(cs,C,{clear:true}),0,0,W,H);
+ // destello del canto y chispas del golpe
+ const sc=toScreen([3.4,y,-7],C);const gl2=Math.pow(Math.max(0,Math.sin((t-T.a)*17+1)),14);if(gl2>.05&&e<0)flare(c,sc[0]-60,sc[1]-90,300,'#ffe9b0',gl2*.85);
+ if(e>0&&e<.5){const g0=toScreen([3.4,.02,-7],C);c.save();c.globalCompositeOperation='screen';const r=rng(5);for(let i=0;i<26;i++){const a=-Math.PI*(.08+.84*r()),v=420+900*r(),d=e*v*(1-e*.7),X=g0[0]+Math.cos(a)*d,Y=g0[1]+Math.sin(a)*d*.75+e*e*900,l=1-e/.5;c.strokeStyle=rgba('#ffdf9a',l);c.lineWidth=3+3*r();c.beginPath();c.moveTo(X,Y);c.lineTo(X-Math.cos(a)*30*l,Y-Math.sin(a)*24*l);c.stroke()}const q=easeOut(e/.4);c.strokeStyle=rgba('#ffe7b8',.8*(1-q));c.lineWidth=8*(1-q)+1;c.beginPath();c.ellipse(g0[0],g0[1],60+q*420,18+q*110,0,0,TAU);c.stroke();c.restore()}
+ dust(c,t,{n:40,col:'#ffd9a8',a:.5,seed:4})}
