@@ -8,9 +8,9 @@ const V3 = THREE.Vector3, Q4 = THREE.Quaternion, lim = (v, a, b) => Math.max(a, 
 const EX = new V3(1, 0, 0), EY = new V3(0, 1, 0), EZ = new V3(0, 0, 1);
 // Lo que define una postura. y, x: cadera · pit, rol: inclinación · s1..s3: lomo · b: curva hacia un lado · n1, n2, h: cuello y cabeza · nb, ti: giro y ladeo de la cabeza
 // f_: manos, h_: patas (respecto a estar de pie; a = ángulo del pie) · codo, rod: hacia dónde abren codos y rodillas · t_: cola · or, oa: orejas · mira: cuánto puede voltear a mirar
-const CL = ['y', 'x', 'pit', 'rol', 's1', 's2', 's3', 'b', 'n1', 'n2', 'h', 'nb', 'ti', 'fx', 'fy', 'fz', 'fa', 'hx', 'hy', 'hz', 'ha', 'codo', 'rod', 't0', 't1', 't2', 'tb', 'or', 'oa', 'lid', 'len', 'mira', 'aire', 'mx', 'my', 'mz', 'ma'], N = CL.length, IX = Object.fromEntries(CL.map((k, i) => [k, i]));
+export const CL = ['y', 'x', 'pit', 'rol', 's1', 's2', 's3', 'b', 'n1', 'n2', 'h', 'nb', 'ti', 'fx', 'fy', 'fz', 'fa', 'hx', 'hy', 'hz', 'ha', 'codo', 'rod', 't0', 't1', 't2', 'tb', 'or', 'oa', 'lid', 'len', 'mira', 'aire', 'mx', 'my', 'mz', 'ma'], N = CL.length, IX = Object.fromEntries(CL.map((k, i) => [k, i]));
 
-const PERRO = { y: .225, mira: 1 }, GATO = { y: .227, mira: 1, t0: .35, t1: .10, t2: .22 };
+export const PERRO = { y: .225, mira: 1 }, GATO = { y: .227, mira: 1, t0: .35, t1: .10, t2: .22 };
 export const POSTURAS = {
   bulldog: {
     parado: {}, olfatea: { pit: -.05, s3: -.08, n1: -.50, n2: -.35, h: -.12, mira: .1 },
@@ -23,13 +23,13 @@ export const POSTURAS = {
   },
   bengali: {
     parado: {}, olfatea: { s3: -.10, n1: -.62, n2: -.40, h: -.05, t0: .1, mira: .1 },
-    sentado: { y: .098, x: -.045, pit: 1.02, s1: -.10, s2: -.16, s3: -.26, n1: -.14, n2: -.18, h: -.18, fx: -.075, fz: -.022, hx: .074, hz: .010, ha: 1.08, rod: .35, t0: -1.05, t1: .05, t2: .0, tb: .52, mira: 1 },
-    pan: { y: .092, pit: .0, s1: .06, s2: 0, s3: .02, n1: .14, n2: .02, h: -.10, fx: .010, fy: .004, fz: -.018, fa: 2.4, codo: .3, hx: .078, hz: .012, ha: 1.10, rod: .45, t0: -.45, t1: .15, t2: .05, tb: .50, lid: .42, mira: .55 },
+    sentado: { y: .098, x: -.045, pit: 1.02, s1: -.10, s2: -.16, s3: -.26, n1: -.14, n2: -.18, h: -.18, fx: -.075, fz: -.022, hx: .074, hz: .010, ha: 1.08, rod: .35, t0: -.70, t1: .30, t2: .03, tb: .55, mira: 1 },
+    pan: { y: .092, pit: .0, s1: .06, s2: 0, s3: .02, n1: .14, n2: .02, h: -.10, fx: .010, fy: .004, fz: -.018, fa: 2.4, codo: .3, hx: .078, hz: .012, ha: 1.10, rod: .45, t0: -.40, t1: .16, t2: .03, tb: .56, lid: .42, mira: .55 },
     echado: { y: .090, pit: .02, s3: .04, n1: .12, n2: .06, h: -.08, fx: .098, fz: -.008, fa: 1.10, codo: .15, hx: .078, hz: .018, ha: 1.10, rod: .5, t0: -.45, t1: .15, t2: .05, tb: .24, mira: 1 },
-    dormido: { y: .074, rol: .30, pit: .0, s1: .05, s2: -.02, s3: -.06, b: 1.30, n1: -.20, n2: -.12, h: .10, nb: 1.05, ti: -.25, fx: .010, fy: .012, fz: -.030, fa: 2.0, codo: .2, hx: .100, hy: .006, hz: -.012, ha: 1.2, rod: .3, t0: -.35, t1: .12, t2: 0, tb: .58, or: .15, lid: 1, mira: 0 },
+    dormido: { y: .074, rol: .04, pit: -.05, s1: .0, s2: -.04, s3: -.10, b: 2.45, n1: -.88, n2: -.38, h: .55, nb: 1.46, ti: -.05, fx: -.010, fy: .010, fz: -.030, fa: 2.0, codo: .2, hx: .100, hy: .006, hz: -.012, ha: 1.2, rod: .3, t0: -.35, t1: .12, t2: 0, tb: -.62, or: .15, lid: 1, mira: 0 },
     comer: { y: .172, pit: -.12, s1: .10, s2: .04, s3: -.10, n1: -.55, n2: -.32, h: -.12, fx: .020, hx: .030, t0: .0, t1: .1, t2: .1, mira: 0 },
     estira: { y: .238, pit: -.46, s1: -.10, s2: -.02, s3: .10, n1: .55, n2: .22, h: -.05, fx: .150, fz: .004, fa: .95, hx: -.040, t0: .85, t1: .12, t2: .1, lid: .5, mira: .2 },
-    asea: { y: .098, x: -.045, pit: 1.02, s1: -.10, s2: -.16, s3: -.26, n1: -.34, n2: -.28, h: -.30, nb: -.10, fx: -.075, fz: -.022, hx: .074, hz: .010, ha: 1.08, rod: .35, t0: -1.05, t1: .05, tb: .52, lid: .35, mira: 0, mx: .098, my: .215, mz: -.030, ma: 1.5 },
+    asea: { y: .098, x: -.045, pit: 1.02, s1: -.10, s2: -.16, s3: -.26, n1: -.42, n2: -.34, h: -.34, nb: -.16, ti: .12, fx: -.075, fz: -.022, hx: .074, hz: .010, ha: 1.08, rod: .35, t0: -.70, t1: .30, t2: .03, tb: .55, lid: .45, mira: 0, mx: .004, my: -.014, mz: .004, ma: 1.4 },
     agacha: { y: .150, x: -.02, pit: .10, n1: .10, n2: .06, h: .05, t0: .1, mira: 1 },
     salto: { y: .240, pit: .25, s1: -.1, s3: .1, fx: .10, fy: .06, hx: -.12, hy: .02, ha: -.7, t0: .2, t1: 0, mira: 0 },
   } };
@@ -48,11 +48,15 @@ export class Animal {
     this.pos = new V3(); this.yaw = 0; this.rapidez = 0; this.vira = 0; this.fase = 0; this.t = Math.random() * 50; this.mira = null; this.my = this.mp = 0; this.ladeo = 0; this.alegre = 0; this.parp = 2; this.pc = 0; this.sueno = 0; this.jadea = 0; this.cansa = 0; this.tb = new Float32Array(8); this.Qh = new Q4(); this.bajo = 0; this.curva = 0; this.fuera = 0; this.lame = 0; this.planta();
   }
   ponte(k, r = 5) { if (!this.P[k]) k = 'parado'; this.nombre = k; this.meta = this.P[k]; this.mezcla = r; }
-  salta(k) { this.ponte(k); this.v.set(this.meta); this.vel.fill(0); this.planta(); }
+  salta(k) { this.ponte(k); this.v.set(this.meta); this.vel.fill(0); this.planta(); for (let i = 0; i < 3; i++) { this.paso(1e-4); this.planta(); } }
   // de un punto del cuerpo al mundo
   aqui(x, y, z, r) { return r.set(x, y, z).applyQuaternion(this.Qh).add(this.pos); }
   planta() { this.Qh.setFromAxisAngle(EY, this.yaw); for (const c of this.patas) { this.casa(c, c.pt); c.off.set(0, 0, 0); c.u = 1; } }
-  casa(c, r) { const v = this.v, p = c.casa, d = c.del, m = d && c.z > 0; return this.aqui(p.x + (d ? v[IX.fx] : v[IX.hx]) + (m ? v[IX.mx] : 0), p.y + (d ? v[IX.fy] : v[IX.hy]) + (m ? v[IX.my] : 0), p.z + c.z * (d ? v[IX.fz] : v[IX.hz]) + (m ? v[IX.mz] : 0), r); }
+  casa(c, r) {
+    const v = this.v, p = c.casa, d = c.del, x = p.x + (d ? v[IX.fx] : v[IX.hx]) , y = p.y + (d ? v[IX.fy] : v[IX.hy]) , z = p.z + c.z * (d ? v[IX.fz] : v[IX.hz]) ; this.aqui(x, y, z, r);
+    // enroscado, las patas siguen al pecho y a la cadera, que ya no miran hacia donde mira el cuerpo
+    const w = suave(.12, .6, Math.abs(v[IX.b])); if (w > 0 && this.ya) { const k = this.i[d ? 'pecho' : 'pelvis'], o = this.o[k]; _f.set(1, 0, 0).applyQuaternion(this.q[k]); const a = Math.atan2(-_f.z, _f.x), s = Math.sin(a), q = Math.cos(a), dx = x - o.x, dz = z; _f.set(this.p[k].x + q * dx + s * dz, r.y, this.p[k].z - s * dx + q * dz); r.lerp(_f, w); } return r;
+  }
 
   hueso(k, ql) { const a = this.pa[k]; if (a >= 0) { this.p[k].copy(this.l[k]).applyQuaternion(this.q[a]).add(this.p[a]); this.q[k].copy(this.q[a]); if (ql) this.q[k].multiply(ql); } }
   eul(p, y = 0, r = 0) { _q.setFromAxisAngle(EY, y); if (p) _q.multiply(_r.setFromAxisAngle(EZ, p)); if (r) _q.multiply(_r.setFromAxisAngle(EX, r)); return _q; }
@@ -80,17 +84,17 @@ export class Animal {
     this.parp -= dt; if (this.parp < 0) { this.parp = 1.6 + Math.random() * 4.5; this.pc = 1; } this.pc = Math.max(0, this.pc - dt * (this.lento ? 1.3 : 6)); const ci = Math.max(v[IX.lid], this.pc > 0 ? Math.sin(Math.PI * this.pc) ** .7 : 0), ox = lim(gy - this.my, -.35, .35) * .8, oy = lim(gp - this.mp, -.25, .25) * .8;
     for (const s of ['_d', '_i']) { const J = this.D.ojos[s]; this.hueso(i['ojo' + s], this.eul(oy, ox)); const eje = _a.set(...J.u); this.hueso(i['parpado' + s], _q.setFromAxisAngle(eje, (s === '_d' ? 1 : -1) * ci * (G ? 1.12 : 1.18))); this.hueso(i['parbajo' + s], _q.setFromAxisAngle(eje, (s === '_d' ? -1 : 1) * ci * (G ? .62 : .60))); }
     if (i.lengua !== undefined) { this.lg = (this.lg || 0) + (Math.max(this.jadea, this.lame * (.5 + .5 * Math.sin(t * 9))) - (this.lg || 0)) * (1 - Math.exp(-dt * 7)); const l = this.lg; this.hueso(i.lengua, this.eul(-.10 * pj)); (this.esc[i.lengua] ||= new V3()).set(Math.max(.02, l), Math.max(.02, l), Math.max(.02, .4 * l + .6 * l * l)); }
-    // cola
-    const pi = this.pos.y + .017, cn = this.cola.length; this.cola.forEach((k, j) => {
+    // cola: cada tramo tiene su propia dirección respecto al rumbo del cuerpo, para que en reposo quede acostada en el piso
+    const pi = this.pos.y + .016, cn = this.cola.length; let ca = men - b * .30, ce = 0; this.cola.forEach((k, j) => {
       if (!G) { this.hueso(k, this.eul(v[IX.t0] + .15 * this.menea, men * 6)); return; }
-      const ph = t * (1.1 + this.alegre * 2.4) - j * .75, am = (.05 + .035 * j) * (1 - sue) * (.55 + this.alegre); this.hueso(k, this.eul(-(j === 0 ? v[IX.t0] : j < 3 ? v[IX.t1] : v[IX.t2]) + Math.sin(ph * .8 + 1) * am * .4, v[IX.tb] * (j ? 1 : .5) + Math.sin(ph) * am));
+      const ph = t * (1.1 + this.alegre * 2.4) - j * .75, am = (.05 + .035 * j) * (1 - sue) * (.55 + this.alegre); ce += (j === 0 ? v[IX.t0] : j < 3 ? v[IX.t1] : v[IX.t2]) - Math.sin(ph * .8 + 1) * am * .4; ca += v[IX.tb] * (j ? 1 : .5) + Math.sin(ph) * am; this.hueso(k); this.q[k].copy(this.Qh).multiply(this.eul(-ce, ca));
       const h = j < cn - 1 ? this.l[this.cola[j + 1]].length() : .044; _a.set(-1, 0, 0).applyQuaternion(this.q[k]); const y = this.p[k].y + _a.y * h; if (y < pi && !this.cuelga) { _b.copy(_a); _b.y = lim((pi - this.p[k].y) / h, -1, 1); const hz = Math.hypot(_a.x, _a.z) || 1e-4, z = Math.sqrt(Math.max(.0001, 1 - _b.y * _b.y)); _b.x = _a.x / hz * z; _b.z = _a.z / hz * z; this.q[k].premultiply(_q.setFromUnitVectors(_a, _b)); } });
     // patas
     for (const c of this.patas) this.pata(c, A);
-    this.piel();
+    this.ya = true; this.piel();
   }
   pata(c, A) {
-    const v = this.v, [h1, h2, h3, h4] = c.L, d = c.del, m = d && c.z > 0; this.hueso(h1); const P = this.p[h1], al = c.alza, F = _a.copy(c.pt); F.y = Math.max(F.y, this.pos.y + c.casa.y - .002) + al; const fl = c.u < 1 && A > .1 ? Math.sin(Math.PI * c.u) : 0; let an = (d ? v[IX.fa] : v[IX.ha]) + (m ? v[IX.ma] : 0) + fl * (d ? 1.0 : -.55) + (c.u >= 1 && A > .1 && !d ? this.talon(c) : 0);
+    const v = this.v, [h1, h2, h3, h4] = c.L, d = c.del, m = d && c.z > 0; this.hueso(h1); const P = this.p[h1], al = c.alza, F = _a.copy(c.pt); if (m && v[IX.ma] > .05) { const k = this.i.boca, l = suave(0, 1.2, v[IX.ma]), n = Math.sin(this.t * 9) * .010 * this.lame; _b.set(.272 + v[IX.mx] - this.o[k].x, .280 + v[IX.my] + n - this.o[k].y, v[IX.mz]).applyQuaternion(this.q[k]).add(this.p[k]); F.lerp(_b, l); } F.y = Math.max(F.y, this.pos.y + c.casa.y - .002) + al; const fl = c.u < 1 && A > .1 ? Math.sin(Math.PI * c.u) : 0; let an = (d ? v[IX.fa] : v[IX.ha]) + (m ? v[IX.ma] : 0) + fl * (d ? 1.0 : -.55) + (c.u >= 1 && A > .1 && !d ? this.talon(c) : 0);
     // el pie gira sobre los dedos: con el ángulo grande queda acostado en el piso
     const K = _b.copy(c.pie).applyAxisAngle(EZ, an).applyQuaternion(this.Qh).add(F); const D = _c.subVectors(K, P); let l = D.length(); const mx = (c.l1 + c.l2) * .998, mn = Math.abs(c.l1 - c.l2) + .004; if (l > mx) { K.addScaledVector(D, mx / l - 1); F.addScaledVector(D, mx / l - 1); D.multiplyScalar(mx / l); l = mx; } else if (l < mn) { K.copy(P).addScaledVector(D, mn / l); D.multiplyScalar(mn / l); l = mn; } const u = D.clone().divideScalar(l);
     const ab = d ? v[IX.codo] : v[IX.rod], po = new V3(d ? -1 : 1, d ? -.15 : .25, c.z * ab).applyQuaternion(this.Qh); po.addScaledVector(u, -po.dot(u)).normalize(); const co = lim((c.l1 * c.l1 + l * l - c.l2 * c.l2) / (2 * c.l1 * l), -1, 1), R = P.clone().addScaledVector(u, c.l1 * co).addScaledVector(po, c.l1 * Math.sqrt(1 - co * co)), sd = new V3(0, 0, 1).applyQuaternion(this.Qh); if (R.y < this.pos.y + .016) R.y = this.pos.y + .016;
@@ -104,7 +108,7 @@ export class Animal {
 // ------------------------------------------------------------------ geometría desde el archivo
 export function mallas(D) {
   const u16 = s => { const b = b64(s); return new Uint16Array(b.buffer, 0, b.length >> 1); }, i8 = s => new Int8Array(b64(s).buffer), oct = (s, n) => { const q = i8(s), r = new Int8Array(n * 4); for (let i = 0; i < n; i++) { let x = q[i * 2] / 127, y = q[i * 2 + 1] / 127, z = 1 - Math.abs(x) - Math.abs(y); if (z < 0) { const t = x; x = (1 - Math.abs(y)) * (t >= 0 ? 1 : -1); y = (1 - Math.abs(t)) * (y >= 0 ? 1 : -1); } const l = 127 / Math.hypot(x, y, z); r[i * 4] = x * l; r[i * 4 + 1] = y * l; r[i * 4 + 2] = z * l; } return r; };
-  const hace = d => { const g = new THREE.BufferGeometry(), q = u16(d.v), v = new Float32Array(q.length); for (let i = 0; i < q.length; i++) v[i] = d.lo[i % 3] + q[i] / 65535 * (d.hi[i % 3] - d.lo[i % 3]); g.setAttribute('position', new THREE.BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.BufferAttribute(oct(d.n, d.nv), 4, true)); g.setAttribute('hueso', new THREE.BufferAttribute(b64(d.h), 4)); g.setAttribute('peso', new THREE.BufferAttribute(b64(d.w), 4, true)); g.setIndex(new THREE.BufferAttribute(u16(d.f), 1)); return g; };
+  const hace = d => { const g = new THREE.BufferGeometry(), q = u16(d.v), v = new Float32Array(q.length); for (let i = 0; i < q.length; i++) v[i] = d.lo[i % 3] + q[i] / 65535 * (d.hi[i % 3] - d.lo[i % 3]); g.setAttribute('position', new THREE.BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.BufferAttribute(oct(d.n, d.nv), 4, true)); g.setAttribute('hueso', new THREE.BufferAttribute(b64(d.h), 4)); g.setAttribute('peso', new THREE.BufferAttribute(b64(d.w), 4, true)); const f = u16(d.f), nn = g.attributes.normal.array; let k = 0; for (let i = 0; i < 900; i += 3) { const [A, B, C] = [f[i] * 3, f[i + 1] * 3, f[i + 2] * 3], n = f[i] * 4; _a.set(v[B] - v[A], v[B + 1] - v[A + 1], v[B + 2] - v[A + 2]).cross(_b.set(v[C] - v[A], v[C + 1] - v[A + 1], v[C + 2] - v[A + 2])); k += Math.sign(_a.x * nn[n] + _a.y * nn[n + 1] + _a.z * nn[n + 2]); } if (k < 0) for (let i = 0; i < f.length; i += 3) { const t = f[i + 1]; f[i + 1] = f[i + 2]; f[i + 2] = t; } g.setIndex(new THREE.BufferAttribute(f, 1)); return g; };
   const c = hace(D), s = hace(D.s), x3 = (b, n) => { const r = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { r[i * 4] = b[i * 3]; r[i * 4 + 1] = b[i * 3 + 1]; r[i * 4 + 2] = b[i * 3 + 2]; } return r; };
   c.setAttribute('uv', new THREE.BufferAttribute(u16(D.uv), 2, true)); c.setAttribute('flujo', new THREE.BufferAttribute(oct(D.g, D.nv), 4, true)); c.setAttribute('ex', new THREE.BufferAttribute(x3(b64(D.ex), D.nv), 4, true));
   const cc = b64(D.s.c), n = D.s.nv, k = new Uint8Array(n * 4), t = new Uint8Array(n * 4), qq = new Uint8Array(b64(D.s.q).buffer); for (let i = 0; i < n; i++) { for (let j = 0; j < 4; j++) k[i * 4 + j] = cc[i * 5 + j]; for (let j = 0; j < 3; j++) t[i * 4 + j] = qq[i * 3 + j]; t[i * 4 + 3] = Math.round(cc[i * 5 + 4] / 50) * 40; } s.setAttribute('col', new THREE.BufferAttribute(k, 4, true)); s.setAttribute('loc', new THREE.BufferAttribute(new Int8Array(t.buffer), 4, true));

@@ -43,7 +43,7 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
-const COMUN = `
+export const COMUN = `
 #define ENVMAP_TYPE_CUBE_UV
 #define CUBEUV_TEXEL_WIDTH TEXEL_X
 #define CUBEUV_TEXEL_HEIGHT TEXEL_Y

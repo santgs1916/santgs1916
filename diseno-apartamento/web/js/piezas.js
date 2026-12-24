@@ -35,7 +35,7 @@ export class Piezas {
 
   // ------------------------------------------------------------- selección con rayo
   rayo(o, d, { corte = 99, techo = true, lejos = 60, pasa = null } = {}) {
-    let mejor = null, T = lejos; const O = new V3(), D = new V3(), e = 1e-9;
+    let mejor = null, T = lejos, bi = 0, bu = 0, bv = 0; const O = new V3(), D = new V3(), e = 1e-9;
     for (const p of this.P) {
       const g = p.g; if (PASA.has(g.m) || g.z === 'losa' || (!techo && (g.z === 'cielo' || g.z === 'corredor')) || (g.m.startsWith('vidrio') && !p.k) || (pasa && p.k && pasa.has(this.J.nodos[p.k - 1].id))) continue; const inv = this.inv[p.k]; if (p.k) { O.copy(o).applyMatrix4(inv); D.copy(d).transformDirection(inv); } else { O.copy(o); D.copy(d); }
       let a = 0, b = T; for (let i = 0; i < 3; i++) { const q = D.getComponent(i), w = O.getComponent(i), x = (p.lo[i] - .002 - w) / (Math.abs(q) < e ? e : q), y = (p.hi[i] + .002 - w) / (Math.abs(q) < e ? e : q); a = Math.max(a, Math.min(x, y)); b = Math.min(b, Math.max(x, y)); } if (a > b) continue;
@@ -43,11 +43,14 @@ export class Piezas {
       for (let i = p.i0, f = p.i0 + p.n; i < f; i += 3) {
         const A = I[i] * 3, B = I[i + 1] * 3, C = I[i + 2] * 3, ax = V[A], ay = V[A + 1], az = V[A + 2], ux = V[B] - ax, uy = V[B + 1] - ay, uz = V[B + 2] - az, vx = V[C] - ax, vy = V[C + 1] - ay, vz = V[C + 2] - az, px = dy * vz - dz * vy, py = dz * vx - dx * vz, pz = dx * vy - dy * vx, det = ux * px + uy * py + uz * pz; if (det > -1e-12 && det < 1e-12) continue;
         const k = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, u = (tx * px + ty * py + tz * pz) * k; if (u < 0 || u > 1) continue; const qx = ty * uz - tz * uy, qy = tz * ux - tx * uz, qz = tx * uy - ty * ux, v = (dx * qx + dy * qy + dz * qz) * k; if (v < 0 || u + v > 1) continue; const t = (vx * qx + vy * qy + vz * qz) * k; if (t < .02 || t >= T) continue;
-        const y = o.y + d.y * t; if (y > corte) continue; T = t; mejor = p;
+        const y = o.y + d.y * t; if (y > corte) continue; T = t; mejor = p; bi = i; bu = u; bv = v;
       }
     }
-    return mejor && { p: mejor, d: T, x: o.clone().addScaledVector(d, T), nodo: mejor.k ? this.J.nodos[mejor.k - 1] : null, item: mejor.it ? this.J.items[mejor.it - 1] : null };
+    return mejor && { p: mejor, i: bi, u: bu, v: bv, d: T, x: o.clone().addScaledVector(d, T), nodo: mejor.k ? this.J.nodos[mejor.k - 1] : null, item: mejor.it ? this.J.items[mejor.it - 1] : null };
   }
+
+  // en qué parte del mapa de luz cayó un rayo
+  luzEn(r) { const g = r.p.g.geo, L = g.attributes.luz.array, I = g.index.array, a = I[r.i] * 2, b = I[r.i + 1] * 2, c = I[r.i + 2] * 2, w = 1 - r.u - r.v; return [0, 1].map(k => (L[a + k] * w + L[b + k] * r.u + L[c + k] * r.v) / 65536); }
 
   // ------------------------------------------------------------- resaltado
   creaMarca() {

@@ -24,12 +24,18 @@ export function cuartoEn(x, z) {
   return x < 0 && z < 7.9 ? 'balcon' : 'sala';
 }
 
+// Celdas por donde se puede pasar (ok) y a cuántas celdas queda el estorbo más cercano (lib)
+export function despeja(n, tapa = []) {
+  const b = b64(n.bits), N = n.w * n.h; n.ok = new Uint8Array(N); for (let i = 0; i < N; i++) n.ok[i] = b[i >> 3] >> (7 - (i & 7)) & 1;
+  for (const [x0, x1, z0, z1] of tapa) for (let j = Math.max(0, Math.floor((z0 - n.z0) / n.paso)); j <= Math.min(n.h - 1, Math.floor((z1 - n.z0) / n.paso)); j++) for (let i = Math.max(0, Math.floor((x0 - n.x0) / n.paso)); i <= Math.min(n.w - 1, Math.floor((x1 - n.x0) / n.paso)); i++) n.ok[j * n.w + i] = 0;
+  const D = n.lib = new Uint8Array(N).fill(255), q = []; for (let i = 0; i < N; i++) if (!n.ok[i]) { D[i] = 0; q.push(i); } for (let k = 0; k < q.length; k++) { const i = q[k], x = i % n.w, d = D[i] + 1; if (d > 12) continue; for (const [a, o] of [[x > 0, -1], [x < n.w - 1, 1], [true, -n.w], [true, n.w]]) { const j = i + o; if (a && j >= 0 && j < N && D[j] > d) { D[j] = d; q.push(j); } } } return n;
+}
+
 export class Camara {
   constructor(J, piezas) {
     CUARTOS = J.cuartos; this.pasos = J.pasos; this.pz = piezas; this.cam = new THREE.PerspectiveCamera(60, 1, .045, 70); this.lejos = new THREE.PerspectiveCamera(60, 1, 4, 60000); this.modo = 'pie'; this.pos = new V3(5.3, 1.58, 4.78); this.yaw = 0; this.pit = 0; this.hf = 78; this.zoom = 1; this.vy = this.vp = 0; this.asp = 1; this.vw = this.vh = 1; this.tecla = new Set(); this.vel = new V3();
     this.orb = { t: new V3(3.6, 0, 7.75), az: 0, el: 90, d: 23, f: 47, r: .92, min: 6 }; this.vaz = this.vel_ = this.desp = 0; this.viaje = null; this.reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const n = this.nav = J.nav, b = b64(n.bits), N = n.w * n.h; n.ok = new Uint8Array(N); for (let i = 0; i < N; i++) n.ok[i] = b[i >> 3] >> (7 - (i & 7)) & 1;
-    const D = n.lib = new Uint8Array(N).fill(255), q = []; for (let i = 0; i < N; i++) if (!n.ok[i]) { D[i] = 0; q.push(i); } for (let k = 0; k < q.length; k++) { const i = q[k], x = i % n.w, d = D[i] + 1; if (d > 12) continue; for (const [a, o] of [[x > 0, -1], [x < n.w - 1, 1], [true, -n.w], [true, n.w]]) { const j = i + o; if (a && j >= 0 && j < N && D[j] > d) { D[j] = d; q.push(j); } } }
+    this.nav = despeja(J.nav);
     this.mira(...ESPACIOS[0].vistas[0].m);
   }
   mira(x, y, z) { const d = new V3(x, y, z).sub(this.pos); this.yaw = Math.atan2(-d.x, -d.z); this.pit = Math.atan2(d.y, Math.hypot(d.x, d.z)); }
