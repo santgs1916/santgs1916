@@ -58,15 +58,16 @@ def tirador(L, vertical=False, r=0.005, sep=0.03):
     return m.girar('z', 90) if vertical else m
 
 
-def cuerpo(S, M, w, h, d, item, hab, cfg=1, entre=(), mat='melamina', t=0.018, dens=0.45, color=None, veta=None, frente=True, retiro=0.03):
-    """Interior de un mueble: fondo, costados, piso, techo y entrepaños. Origen abajo-izquierda-frente, hacia -w."""
+def cuerpo(S, M, w, h, d, item, hab, cfg=1, entre=(), mat='melamina', t=0.018, dens=0.45, color=None, veta=None, frente=True, retiro=0.03, techo=True):
+    """Interior de un mueble: fondo, costados, piso, techo (si lo lleva) y entrepaños. Origen abajo-izquierda-frente, hacia -w."""
     k = dict(cfg=cfg, item=item, hab=hab, dens=dens)
     P = lambda *a, **q: S.add(M.poner(_tinte(plano(*a, **q), color, veta)), mat, **k)
     P([t, t, -d + 0.006], [w - 2 * t, 0, 0], [0, h - 2 * t, 0], n=[0, 0, 1])
     P([t, t, -d], [0, 0, d], [0, h - 2 * t, 0], n=[1, 0, 0])
     P([w - t, t, -d], [0, 0, d], [0, h - 2 * t, 0], n=[-1, 0, 0])
     P([t, t, -d], [w - 2 * t, 0, 0], [0, 0, d], n=[0, 1, 0])
-    P([t, h - t, -d], [w - 2 * t, 0, 0], [0, 0, d], n=[0, -1, 0])
+    if techo:
+        P([t, h - t, -d], [w - 2 * t, 0, 0], [0, 0, d], n=[0, -1, 0])
     if frente:
         f = cara_poligono(Polygon([(0, 0), (w, 0), (w, h), (0, h)], [[(t, t), (w - t, t), (w - t, h - t), (t, h - t)]]), 2, 0, 1)
         S.add(M.poner(_tinte(f, color, veta)), mat, **k)

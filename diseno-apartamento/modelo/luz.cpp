@@ -51,15 +51,15 @@ static inline V coseno(V n, float u, float v) {
 
 // ---------------------------------------------------------------- datos
 struct Bola { int x, y, lado, cfg, nodo; V c; float r, ry; };
-struct Luz { int grupo, tipo, arriba; V p, q; float r, lm, haz; };
+struct Luz { int grupo, tipo, nada; V p, q, u, d; float r, lm, haz; };   // d = hacia dónde alumbra; rect: p esquina, q y u lados
 struct Portal { float x, z0, z1, y0, y1; };
 struct Rect { float x0, x1, z0, z1; };
-int nV, nT, nC, TAM, nB, nL, nG, nP, nS, nN, nR;
+int nV, nT, nC, TAM, nB, nL, nG, nP, nS, nN, nR, MANCHAS; float ALTO;
 vector<V> Pv, Nv; vector<float> Lm, Al;
 vector<int> Tr, Tn; vector<uint8_t> Tf, Tc;
 vector<float> Mn; vector<uint8_t> Mq;     // matrices 3x4 por cfg y nodo; quitar
 vector<Bola> bolas; vector<Luz> luces; vector<Portal> portales; vector<V> soles; vector<Rect> dentro;
-enum { OCLUYE = 1, TECHO = 2, SINRASTER = 4 };
+enum { OCLUYE = 1, TECHO = 2, SINRASTER = 4, VELO = 8 };
 
 static V aplica(const float* m, V p, float w) { return {m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3] * w, m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7] * w, m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11] * w}; }
 static V pos(int cfg, int nodo, V p) { return nodo < 0 ? p : aplica(&Mn[(size_t)(cfg * nN + nodo) * 12], p, 1); }
@@ -111,11 +111,13 @@ static inline bool tapado(const Mundo& m, V o, V d, float t) {
 }
 
 // ---------------------------------------------------------------- texeles finos
-struct Texel { V p, n, g; float alb[3]; float area, dist; uint8_t cfg, estado, interior; };  // estado 0 vacío, 1 válido, 2 dentro de otro objeto
+struct Texel { V p, n, g; float alb[3]; float area, dist; uint8_t cfg, estado, interior, velo; };  // estado 0 vacío, 1 válido, 2 dentro de otro objeto; velo: tela que deja pasar la luz
+// coseno útil hacia d; un velo recibe por las dos caras, mitad y mitad
+static inline float cosv(const Texel& e, V d) { float c = dot(d, e.n); return e.velo ? fabsf(c) * .5f : dot(d, e.g) <= 0 ? 0.f : max(0.f, c); }
 vector<Texel> tx;
 
 static void rasteriza() {
-  tx.assign((size_t)TAM * TAM, Texel{{0, 0, 0}, {0, 1, 0}, {0, 1, 0}, {0, 0, 0}, 0, 1e9f, 0, 0, 0});
+  tx.assign((size_t)TAM * TAM, Texel{{0, 0, 0}, {0, 1, 0}, {0, 1, 0}, {0, 0, 0}, 0, 1e9f, 0, 0, 0, 0});
   for (int t = 0; t < nT; t++) {
     if (Tf[t] & SINRASTER) continue;
     const int* f = &Tr[3 * t];
@@ -150,7 +152,7 @@ static void rasteriza() {
       }
       Texel& e = tx[(size_t)y * TAM + x];
       if (e.estado && e.dist <= d) continue;
-      e.dist = d; e.estado = 1; e.cfg = c; e.g = g; e.area = at;
+      e.dist = d; e.estado = 1; e.cfg = c; e.g = g; e.area = at; e.velo = (Tf[t] & VELO) != 0;
       e.p = p[0] * b[0] + p[1] * b[1] + p[2] * b[2];
       e.n = nor(n[0] * b[0] + n[1] * b[1] + n[2] * b[2]);
       if (dot(e.n, g) < 0.05f) e.n = nor(e.n + g * (0.1f - dot(e.n, g)));
@@ -189,7 +191,7 @@ static void rasteriza() {
 #pragma omp parallel for reduction(+ : k)
   for (size_t i = 0; i < tx.size(); i++) if (tx[i].estado) {
     V q = tx[i].p + tx[i].g * .02f; k++;
-    for (auto& r : dentro) if (q.x > r.x0 && q.x < r.x1 && q.z > r.z0 && q.z < r.z1 && q.y < 2.62f && q.y > -.05f) { tx[i].interior = 1; break; }
+    for (auto& r : dentro) if (q.x > r.x0 && q.x < r.x1 && q.z > r.z0 && q.z < r.z1 && q.y < ALTO + .02f && q.y > -.05f) { tx[i].interior = 1; break; }
   }
   printf("  texeles con superficie: %.2f M de %.2f M (%.1fs)\n", k / 1e6, tx.size() / 1e6, seg());
 }
@@ -257,66 +259,69 @@ static inline int zonaCielo(V d) { return d.y > .5f ? 0 : d.y > 0 ? 1 : 2; }
 static const float VIDRIO = .90f;
 
 // Reúne luz: por cada rayo llama a f(peso, texel grueso o -1 - zona, densidad por m² del rayo). Devuelve fracción de reversos.
-static inline float densidad(const Golpe& h, V d, V n, int c) {  // (cos/pi)·(cos'/d²)
+static inline float densidad(const Golpe& h, V d, float ce, int c) {  // (cos/pi)·(cos'/d²)
   const int* f = &Tr[3 * h.tri]; V g = nor(cruz(pos(c, Tn[h.tri], Pv[f[1]]) - pos(c, Tn[h.tri], Pv[f[0]]), pos(c, Tn[h.tri], Pv[f[2]]) - pos(c, Tn[h.tri], Pv[f[0]])));
-  return max(1e-4f, dot(d, n)) / PI * fabsf(dot(d, g)) / max(1e-8f, h.t * h.t);
+  return max(1e-4f, ce) / PI * fabsf(dot(d, g)) / max(1e-8f, h.t * h.t);
 }
-template <class F> static float reune(const Mundo& m, const Nivel& C, V p, V n, V g, bool interior, int N, int M, uint64_t semilla, F f, int cd = -1) {
-  Azar r(semilla); V o = p + g * .0015f; int rev = 0; float w = 1.0f / N;
+template <class F> static float reune(const Mundo& m, const Nivel& C, const Texel& e, bool interior, int N, int M, uint64_t semilla, F f, int cd = -1) {
+  V n = e.n, g = e.g; Azar r(semilla); V o = e.p + g * .0015f; int rev = 0; float w = 1.0f / N;
   for (int i = 0; i < N; i++) {
     float u, v; r.r2(i, u, v); V d = coseno(n, u, v);
-    float q = dot(d, g); if (q <= 1e-4f) d = nor(d + g * (2 * fabsf(q) + 2e-3f));
+    float q = dot(d, g); if (q <= 1e-4f) d = nor(d + g * (2 * fabsf(q) + 2e-3f)); if (e.velo && (i & 1)) d = d * -1.f;
     Golpe h = traza(m, o, d);
     if (interior && cruzaPortal(o, d, h.t) >= 0) continue;   // eso lo cuenta el muestreo de ventanas
     if (h.tri < 0) { f(w, -1 - zonaCielo(d), 0.f); continue; }
     if (!h.frente) { if (h.t < .25f) rev++; continue; }
-    int k = texelDe(C, h); if (k >= 0) f(w, k, cd >= 0 ? densidad(h, d, n, cd) : 0.f);
+    int k = texelDe(C, h); if (k >= 0) f(w, k, cd >= 0 ? densidad(h, d, cosv(e, d), cd) : 0.f);
   }
   if (interior && M) for (int i = 0; i < nP; i++) {
     const Portal& P = portales[i]; if (o.x <= P.x + .002f) continue;
     float mx = -1e9f;
     for (int c = 0; c < 4; c++) mx = max(mx, dot(n, V{P.x, c & 1 ? P.y1 : P.y0, c & 2 ? P.z1 : P.z0} - o));
-    if (mx <= 0) continue;
+    if (mx <= 0 && !e.velo) continue;
     RectEsf R(o, P); if (!(R.S > 1e-5f)) continue;
     int K = max(6, (int)(M * min(1.f, sqrtf(R.S / .35f)))); float wp = R.S / (PI * K) * VIDRIO;
     for (int j = 0; j < K; j++) {
       float u, v; r.r2(j + 7919 * (i + 1), u, v);
-      V d = nor(R.punto(u, v, P, o) - o); float c = dot(d, n); if (c <= 0 || dot(d, g) <= 0) continue;
+      V d = nor(R.punto(u, v, P, o) - o); float c = cosv(e, d); if (c <= 0) continue;
       float tp = (P.x - o.x) / d.x; Golpe h = traza(m, o, d);
       if (h.tri >= 0 && h.t < tp) continue;                    // algo adentro lo tapa: ya contado arriba
       if (h.tri < 0) { f(wp * c, -1 - zonaCielo(d), 0.f); continue; }
       if (!h.frente) continue;
-      int k = texelDe(C, h); if (k >= 0) f(wp * c, k, cd >= 0 ? densidad(h, d, n, cd) : 0.f);
+      int k = texelDe(C, h); if (k >= 0) f(wp * c, k, cd >= 0 ? densidad(h, d, c, cd) : 0.f);
     }
   }
   return (float)rev / N;
 }
 
 // ---------------------------------------------------------------- lámparas
-static float lampara(const Mundo& m, const Luz& L, V p, V n, V g, int N, Azar& r) {
-  V o = p + g * .0015f; float E = 0;
+static float lampara(const Mundo& m, const Luz& L, const Texel& e, int N, Azar& r) {
+  V n = e.n, o = e.p + e.g * .0015f; float E = 0;
   if (L.tipo == 2) {  // esfera pareja
-    V c = L.p - o; float d2 = dot(c, c), d = sqrtf(d2); if (d > 9) return 0;
+    V c = L.p - o; float d2 = dot(c, c), d = sqrtf(d2); if (d > 14) return 0;
     if (d <= L.r * 1.02f) return 0;
     float sm2 = L.r * L.r / d2, cm = sqrtf(max(0.f, 1 - sm2)), rad = L.lm / (4 * PI * PI * L.r * L.r), W = 2 * PI * (1 - cm);
-    c = c * (1 / d); if (dot(c, n) < -sqrtf(sm2)) return 0;
+    c = c * (1 / d); if (!e.velo && dot(c, n) < -sqrtf(sm2)) return 0;
     V t, b; base(c, t, b);
     for (int i = 0; i < N; i++) {
       float u, v; r.r2(i, u, v); float ct = 1 - u * (1 - cm), st = sqrtf(max(0.f, 1 - ct * ct)), f = 2 * PI * v;
-      V q = nor(t * (st * cosf(f)) + b * (st * sinf(f)) + c * ct); float cs = dot(q, n); if (cs <= 0 || dot(q, g) <= 0) continue;
+      V q = nor(t * (st * cosf(f)) + b * (st * sinf(f)) + c * ct); float cs = cosv(e, q); if (cs <= 0) continue;
       if (!tapado(m, o, q, d - L.r * 1.01f)) E += cs;
     }
     return E * rad * W / N;
   }
-  if (L.tipo == 1) N *= 4;
-  float I0 = L.tipo == 0 ? L.lm * (L.haz + 1) / (2 * PI) : L.lm / PI, h = L.tipo == 0 ? L.haz : 1, sg = L.arriba ? 1.f : -1.f;
+  V ce = L.tipo == 3 ? L.p + (L.q + L.u) * .5f : L.tipo == 1 ? (L.p + L.q) * .5f : L.p; float lj = lar(ce - o) - (L.tipo == 1 ? lar(L.q - L.p) * .5f : L.tipo == 3 ? lar(L.q + L.u) * .5f : 0.f);
+  if (lj > 14) return 0;
+  if (L.tipo == 1) N *= lj < 2.5f ? 4 : 2; else if (L.tipo == 3) N *= 2;
+  float I0 = L.tipo == 0 ? L.lm * (L.haz + 1) / (2 * PI) : L.lm / PI, h = L.tipo == 0 ? L.haz : 1; V t, b; base(L.d, t, b);
   for (int i = 0; i < N; i++) {
     float u, v; r.r2(i, u, v); V q;
-    if (L.tipo == 0) { float a = L.r * sqrtf(u), f = 2 * PI * v; q = L.p + V{a * cosf(f), 0, a * sinf(f)}; }
+    if (L.tipo == 0) { float a = L.r * sqrtf(u), f = 2 * PI * v; q = L.p + t * (a * cosf(f)) + b * (a * sinf(f)); }
+    else if (L.tipo == 3) q = L.p + L.q * u + L.u * v;
     else { float s = (i + v) / N; q = L.p * (1 - s) + L.q * s; }
-    V d = q - o; float d2 = dot(d, d), l = sqrtf(d2); if (l > 9 || l < 1e-3f) continue;
-    d = d * (1 / l); float cs = dot(d, n), cl = -d.y * sg; if (cs <= 0 || cl <= 0 || dot(d, g) <= 0) continue;
-    if (!tapado(m, o, d, l - .004f)) E += I0 * powf(cl, h) * cs / max(d2, .0025f);
+    V d = q - o; float d2 = dot(d, d), l = sqrtf(d2); if (l < 1e-3f) continue;
+    d = d * (1 / l); float cs = cosv(e, d), cl = -dot(d, L.d); if (cs <= 0 || cl <= 0) continue;
+    if (!tapado(m, o, d, l - .004f)) E += I0 * powf(cl, h) * cs / max(d2, .0009f);
   }
   return E / N;
 }
@@ -418,10 +423,10 @@ static void escribe(const string& nom, const Nivel& L, const vector<float>& img,
 static bool carga(const string& ent) {
   FILE* f = fopen(ent.c_str(), "rb"); if (!f) { perror("escena"); return false; }
   int cab[13]; if (fread(cab, 4, 13, f) != 13) return false;
-  nV = cab[0]; nT = cab[1]; nC = cab[2]; TAM = cab[3]; nB = cab[4]; nL = cab[5]; nG = cab[6]; nP = cab[7]; nS = cab[8]; nN = cab[9]; nR = cab[10];
+  nV = cab[0]; nT = cab[1]; nC = cab[2]; TAM = cab[3]; nB = cab[4]; nL = cab[5]; nG = cab[6]; nP = cab[7]; nS = cab[8]; nN = cab[9]; nR = cab[10]; ALTO = cab[11] / 1000.f; MANCHAS = cab[12];
   lee(f, Pv, nV); lee(f, Nv, nV); lee(f, Lm, 2 * nV); lee(f, Al, 3 * nV); lee(f, Tr, 3 * nT); lee(f, Tn, nT); lee(f, Tf, nT); lee(f, Tc, nT);
   lee(f, Mn, (size_t)nC * nN * 12); lee(f, Mq, nC * nN);
-  static_assert(sizeof(Bola) == 40, "bola"); static_assert(sizeof(Luz) == 48, "luz");
+  static_assert(sizeof(Bola) == 40, "bola"); static_assert(sizeof(Luz) == 72, "luz");
   lee(f, bolas, nB); lee(f, luces, nL); lee(f, portales, nP); lee(f, soles, nS); lee(f, dentro, nR); fclose(f);
   return true;
 }
@@ -443,7 +448,7 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < tx.size(); i++) if (tx[i].estado == 1) {
       Texel& e = tx[i]; const Mundo& m = mundos[e.cfg]; Azar r(i * 31 + 7); V o = e.p + e.g * .0015f; int rev = 0, N = 14;
       for (int k = 0; k < N; k++) { float u, v; r.r2(k, u, v); V d = coseno(e.g, u, v); Golpe h = traza(m, o, d); if (h.tri >= 0 && !h.frente) rev++; }
-      if (rev > N * .45f) { e.estado = 2; mal++; }
+      if (rev > N * .45f && !e.velo) { e.estado = 2; mal++; }
     }
     printf("  texeles tapados por otros objetos: %.0f k (%.1fs)\n", mal / 1e3, seg());
   }
@@ -467,15 +472,15 @@ int main(int argc, char** argv) {
     auto& ec = Ec[k]; auto& ea = Ea[k]; ec.reserve(NR);
     for (int s = 0; s < partes; s++) {
       const Texel& e = tx[C.sub[C.ini[k] + (s * nk) / partes]]; float w = 1.0f / partes;
-      reune(mundos[e.cfg], C, e.p, e.n, e.g, inte[k], NR / partes, Mp / partes + 1, (uint64_t)k * 8 + s, [&](float p, int h, float r) { if (h < 0) Dz[(size_t)k * nz + (-1 - h)] += p * w; else ec.push_back({h, p * w, r}); }, e.cfg);
-      if (hA) reune(mundos[nC + e.cfg], C, e.p, e.n, e.g, false, NRa / partes, 0, (uint64_t)k * 8 + s + 4, [&](float p, int h, float) { if (h < 0) { if (h > -3) Dz[(size_t)k * nz + 3] += p * w * (h == -1 ? 1.0f : .85f); } else ea.push_back({h, p * w, 0}); });
+      reune(mundos[e.cfg], C, e, inte[k], NR / partes, Mp / partes + 1, (uint64_t)k * 8 + s, [&](float p, int h, float r) { if (h < 0) Dz[(size_t)k * nz + (-1 - h)] += p * w; else ec.push_back({h, p * w, r}); }, e.cfg);
+      if (hA) reune(mundos[nC + e.cfg], C, e, false, NRa / partes, 0, (uint64_t)k * 8 + s + 4, [&](float p, int h, float) { if (h < 0) { if (h > -3) Dz[(size_t)k * nz + 3] += p * w * (h == -1 ? 1.0f : .85f); } else ea.push_back({h, p * w, 0}); });
     }
   }
   size_t ne = 0; for (auto& e : Ec) ne += e.size(); printf("  enlaces de rebote: %.0f M (%.1fs)\n", ne / 1e6, seg());
   if (hL) {
     int ns = max(4, (int)(16 * Q));
 #pragma omp parallel for schedule(dynamic, 256)
-    for (int k = 0; k < n; k++) { const Texel& e = tx[C.sub[C.ini[k] + (C.ini[k + 1] - C.ini[k]) / 2]]; Azar r(k * 977ull + 5); for (auto& L : luces) Dl[(size_t)k * nG + L.grupo] += lampara(mundos[e.cfg], L, e.p, e.n, e.g, ns, r); }
+    for (int k = 0; k < n; k++) { const Texel& e = tx[C.sub[C.ini[k] + (C.ini[k + 1] - C.ini[k]) / 2]]; Azar r(k * 977ull + 5); for (auto& L : luces) Dl[(size_t)k * nG + L.grupo] += lampara(mundos[e.cfg], L, e, ns, r); }
     printf("  luz directa de lámparas (%.1fs)\n", seg());
   }
   // sol directo por texel grueso (promedio de sus texeles finos)
@@ -483,7 +488,7 @@ int main(int argc, char** argv) {
 #pragma omp parallel for schedule(dynamic, 256)
     for (int k = 0; k < n; k++) for (int s = 0; s < nS; s++) {
       float a = 0; int nk = C.ini[k + 1] - C.ini[k];
-      for (int i = C.ini[k]; i < C.ini[k + 1]; i++) { const Texel& e = tx[C.sub[i]]; float c = dot(e.n, soles[s]); if (c <= 0 || dot(e.g, soles[s]) <= 0) continue; V o = e.p + e.g * .0015f; if (!tapado(mundos[e.cfg], o, soles[s], 1e5f)) a += c * (inte[k] ? VIDRIO : 1.f); }
+      for (int i = C.ini[k]; i < C.ini[k + 1]; i++) { const Texel& e = tx[C.sub[i]]; float c = cosv(e, soles[s]); if (c <= 0) continue; V o = e.p + e.g * .0015f; if (!tapado(mundos[e.cfg], o, soles[s], 1e5f)) a += c * (inte[k] ? VIDRIO : 1.f); }
       Ds[(size_t)k * nS + s] = a / nk;
     }
     escribe(sal + "/directo.f32", C, Ds, nS);
@@ -496,7 +501,7 @@ int main(int argc, char** argv) {
     vector<float> lum(n); for (int k = 0; k < n; k++) lum[k] = max(1e-4f, (alb[3 * k] + alb[3 * k + 1] + alb[3 * k + 2]) / 3);
     // orden espacial (Morton) para que el muestreo sistemático quede bien repartido
     vector<int> ord(n); vector<uint64_t> mo(n);
-    for (int k = 0; k < n; k++) { ord[k] = k; V p = tx[C.sub[C.ini[k]]].p; uint64_t z = 0; unsigned q[3] = {(unsigned)((p.x + 4) * 50), (unsigned)((p.z + 2) * 50), (unsigned)((p.y + 2) * 50)}; for (int b = 0; b < 12; b++) for (int j = 0; j < 3; j++) z |= (uint64_t)(q[j] >> b & 1) << (3 * b + j); mo[k] = z; }
+    for (int k = 0; k < n; k++) { ord[k] = k; V p = tx[C.sub[C.ini[k]]].p; uint64_t z = 0; unsigned q[3] = {(unsigned)((p.x + 5) * 50), (unsigned)((p.z + 2) * 50), (unsigned)((p.y + 2) * 50)}; for (int b = 0; b < 12; b++) for (int j = 0; j < 3; j++) z |= (uint64_t)(q[j] >> b & 1) << (3 * b + j); mo[k] = z; }
     sort(ord.begin(), ord.end(), [&](int x, int y) { return mo[x] < mo[y]; });
     struct Man { vector<int> id; vector<float> ac; float tot; };
     vector<Man> man(nS);
@@ -521,7 +526,7 @@ int main(int argc, char** argv) {
           j = min(j, m.id.size() - 1); int h = m.id[j]; if (h == k) continue;
           const Texel& e = tx[C.sub[C.ini[k] + (i * 7 + s) % nk]]; int nh = C.ini[h + 1] - C.ini[h]; const Texel& y = tx[C.sub[C.ini[h] + (int)(r.f() * nh) % nh]];
           V og = e.p + e.g * .0015f, dd = (y.p + y.g * .002f) - og; float d2 = dot(dd, dd), l = sqrtf(d2); if (l < 1e-4f) continue; dd = dd * (1 / l);
-          float cx = dot(dd, e.n), cy = -dot(dd, y.g); if (cx <= 0 || cy <= 0 || dot(dd, e.g) <= 0) continue;
+          float cx = cosv(e, dd), cy = -dot(dd, y.g); if (cx <= 0 || cy <= 0) continue;
           float rr = cx * cy / (PI * d2), pA = Ds[(size_t)h * nS + s] * lum[h] / m.tot, g = Ds[(size_t)h * nS + s] * rr / (NR * rr + M * pA);
           if (tapado(mundos[e.cfg], og, dd, l - .003f)) continue;
           for (int c = 0; c < 3; c++) o[3 * s + c] += g * alb[3 * h + c];
@@ -567,36 +572,42 @@ int main(int argc, char** argv) {
   }
   if (hL) {
     int m = M2.n(), ns = max(6, (int)(24 * Q)), N = max(48, (int)(224 * Q)); vector<float> o((size_t)m * nG * 3, 0.f);
-    // Afuera, el muro pegado al aplique es una mancha pequeña y muy brillante que casi ningún rayo encuentra:
-    // se muestrea aparte y se combina con los rayos (heurística de balance) para que no deje puntos en las paredes
-    int gb = -1, Mb = max(24, (int)(128 * Q)); vector<int> bi; vector<float> ba; float bt = 0; auto lum = [&](int k) { return max(1e-4f, (alb[3 * k] + alb[3 * k + 1] + alb[3 * k + 2]) / 3); };
-    for (auto& L : luces) { bool d = false; for (auto& r : dentro) if (L.p.x > r.x0 && L.p.x < r.x1 && L.p.z > r.z0 && L.p.z < r.z1) d = true; if (!d) gb = L.grupo; }
-    if (gb >= 0) {
-      vector<pair<uint64_t, int>> v; for (int k = 0; k < n; k++) if (!inte[k] && cfg[k] == 0 && Dl[(size_t)k * nG + gb] > 0) { V p = tx[C.sub[C.ini[k]]].p; uint64_t z = 0; unsigned q[3] = {(unsigned)((p.x + 4) * 50), (unsigned)((p.z + 2) * 50), (unsigned)((p.y + 2) * 50)}; for (int b = 0; b < 12; b++) for (int j = 0; j < 3; j++) z |= (uint64_t)(q[j] >> b & 1) << (3 * b + j); v.push_back({z, k}); }
-      sort(v.begin(), v.end()); for (auto& e : v) { bt += Dl[(size_t)e.second * nG + gb] * are[e.second] * lum(e.second); bi.push_back(e.second); ba.push_back(bt); }
-      printf("  aplique del balcón: %zu texeles alumbrados (%.1fs)\n", bi.size(), seg());
+    // Las tiras LED escondidas y los apliques pintan una mancha pequeña y muy brillante que casi ningún rayo encuentra:
+    // esas manchas se muestrean aparte y se combinan con los rayos (heurística de balance) para que no dejen puntos
+    int Mb = max(16, (int)(64 * Q)); auto lum = [&](int k) { return max(1e-4f, (alb[3 * k] + alb[3 * k + 1] + alb[3 * k + 2]) / 3); };
+    struct Mancha { int g; bool ad; V c; vector<int> bi; vector<float> ba; float bt; }; vector<Mancha> man;
+    for (int g = 0; g < nG; g++) if (MANCHAS >> g & 1) {
+      Mancha q; q.g = g; q.ad = false; q.bt = 0; q.c = {0, 0, 0}; float lt = 0;
+      for (auto& L : luces) if (L.grupo == g) { q.c = q.c + L.p * L.lm; lt += L.lm; for (auto& r : dentro) if (L.p.x > r.x0 && L.p.x < r.x1 && L.p.z > r.z0 && L.p.z < r.z1) q.ad = true; }
+      if (lt <= 0) continue;
+      q.c = q.c * (1 / lt);
+      vector<pair<uint64_t, int>> v; for (int k = 0; k < n; k++) if ((bool)inte[k] == q.ad && cfg[k] == 0 && Dl[(size_t)k * nG + g] > 0) { V p = tx[C.sub[C.ini[k]]].p; uint64_t z = 0; unsigned w[3] = {(unsigned)((p.x + 5) * 50), (unsigned)((p.z + 2) * 50), (unsigned)((p.y + 2) * 50)}; for (int b = 0; b < 12; b++) for (int j = 0; j < 3; j++) z |= (uint64_t)(w[j] >> b & 1) << (3 * b + j); v.push_back({z, k}); }
+      sort(v.begin(), v.end()); for (auto& e : v) { q.bt += Dl[(size_t)e.second * nG + g] * are[e.second] * lum(e.second); q.bi.push_back(e.second); q.ba.push_back(q.bt); }
+      if (q.bt > 0) man.push_back(q);
     }
+    printf("  manchas de luz: %zu grupos (%.1fs)\n", man.size(), seg());
 #pragma omp parallel for schedule(dynamic, 256)
     for (int k = 0; k < m; k++) {
       int nk = M2.ini[k + 1] - M2.ini[k], pa = min(nk, 2); float* r = &o[(size_t)k * nG * 3];
       for (int s = 0; s < pa; s++) {
         const Texel& e = tx[M2.sub[M2.ini[k] + (s * nk) / pa + (pa > 1 && s ? nk % 2 : 0)]]; float w = 1.0f / pa; Azar a(k * 3511ull + s); const Mundo& mu = mundos[e.cfg];
-        for (auto& L : luces) { float v = lampara(mu, L, e.p, e.n, e.g, ns / pa, a) * w; for (int c = 0; c < 3; c++) r[L.grupo * 3 + c] += v; }
-        bool ap = !e.interior && bt > 0; int nr = N / pa, mb = Mb / pa; float pb = ap ? mb / bt : 0;
-        reune(mu, C, e.p, e.n, e.g, e.interior, nr, 12, (uint64_t)k * 4 + s + 99991, [&](float p, int h, float rr) {
+        for (auto& L : luces) { float v = lampara(mu, L, e, ns / pa, a) * w; for (int c = 0; c < 3; c++) r[L.grupo * 3 + c] += v; }
+        int nr = N / pa, mb = max(8, Mb / pa); const Mancha* ac[32]; float pb[32]; int na = 0;
+        for (auto& q : man) if (q.ad == (bool)e.interior && lar(q.c - e.p) < 11) { ac[na] = &q; pb[na++] = mb / q.bt; }
+        reune(mu, C, e, e.interior, nr, 12, (uint64_t)k * 4 + s + 99991, [&](float p, int h, float rr) {
           if (h < 0) return;
           const float* b = &B[(size_t)h * nf + nz * 3]; for (int c = 0; c < nG * 3; c++) r[c] += p * w * b[c];
-          if (ap && !inte[h] && cfg[h] == 0) { float D = Dl[(size_t)h * nG + gb], A = nr * rr, f = 1 - A / (A + D * lum(h) * pb); if (D > 0) for (int c = 0; c < 3; c++) r[gb * 3 + c] -= p * w * alb[3 * h + c] * D * f; }
-        }, ap ? e.cfg : -1);
-        if (ap) {
-          float u0 = a.f(); size_t j = 0;
+          if (na && cfg[h] == 0 && (bool)inte[h] == (bool)e.interior) for (int i = 0; i < na; i++) { int g = ac[i]->g; float D = Dl[(size_t)h * nG + g]; if (D <= 0) continue; float A = nr * rr, f = 1 - A / (A + D * lum(h) * pb[i]); for (int c = 0; c < 3; c++) r[g * 3 + c] -= p * w * alb[3 * h + c] * D * f; }
+        }, na ? e.cfg : -1);
+        for (int z = 0; z < na; z++) {
+          const Mancha& q0 = *ac[z]; int g = q0.g; float u0 = a.f(); size_t j = 0;
           for (int i = 0; i < mb; i++) {
-            float q = (i + u0) / mb * bt; if (i == 0) j = lower_bound(ba.begin(), ba.end(), q) - ba.begin(); else while (j + 1 < ba.size() && ba[j] < q) j++;
-            j = min(j, bi.size() - 1); int h = bi[j], nh = C.ini[h + 1] - C.ini[h]; const Texel& y = tx[C.sub[C.ini[h] + (int)(a.f() * nh) % nh]];
+            float q = (i + u0) / mb * q0.bt; if (i == 0) j = lower_bound(q0.ba.begin(), q0.ba.end(), q) - q0.ba.begin(); else while (j + 1 < q0.ba.size() && q0.ba[j] < q) j++;
+            j = min(j, q0.bi.size() - 1); int h = q0.bi[j], nh = C.ini[h + 1] - C.ini[h]; const Texel& y = tx[C.sub[C.ini[h] + (int)(a.f() * nh) % nh]];
             V og = e.p + e.g * .0015f, dd = (y.p + y.g * .002f) - og; float d2 = dot(dd, dd), l = sqrtf(d2); if (l < 1e-3f) continue; dd = dd * (1 / l);
-            float cx = dot(dd, e.n), cy = -dot(dd, y.g); if (cx <= 0 || cy <= 0 || dot(dd, e.g) <= 0) continue;
-            float D = Dl[(size_t)h * nG + gb], rr = cx * cy / (PI * d2), g = D * rr / (nr * rr + D * lum(h) * pb); if (tapado(mu, og, dd, l - .003f)) continue;
-            for (int c = 0; c < 3; c++) r[gb * 3 + c] += w * g * alb[3 * h + c];
+            float cx = cosv(e, dd), cy = -dot(dd, y.g); if (cx <= 0 || cy <= 0) continue;
+            float D = Dl[(size_t)h * nG + g], rr = cx * cy / (PI * d2), gg = D * rr / (nr * rr + D * lum(h) * pb[z]); if (tapado(mu, og, dd, l - .003f)) continue;
+            for (int c = 0; c < 3; c++) r[g * 3 + c] += w * gg * alb[3 * h + c];
           }
         }
       }
@@ -609,7 +620,7 @@ int main(int argc, char** argv) {
     int m = F.n(), N = max(48, (int)(208 * Q)), Mf = max(12, (int)(56 * Q)); vector<float> o((size_t)m * 9, 0.f);
 #pragma omp parallel for schedule(dynamic, 512)
     for (int k = 0; k < m; k++) { const Texel& e = tx[F.sub[k]]; float* r = &o[(size_t)k * 9];
-      reune(mundos[e.cfg], C, e.p, e.n, e.g, e.interior, N, Mf, (uint64_t)k + 7777777, [&](float p, int h, float) { if (h < 0) { for (int c = 0; c < 3; c++) r[(-1 - h) * 3 + c] += p; } else { const float* b = &B[(size_t)h * nf]; for (int c = 0; c < 9; c++) r[c] += p * b[c]; } }); }
+      reune(mundos[e.cfg], C, e, e.interior, N, Mf, (uint64_t)k + 7777777, [&](float p, int h, float) { if (h < 0) { for (int c = 0; c < 3; c++) r[(-1 - h) * 3 + c] += p; } else { const float* b = &B[(size_t)h * nf]; for (int c = 0; c < 9; c++) r[c] += p * b[c]; } }); }
     printf("  cielo a resolución completa (%.1fs)\n", seg());
     filtra(F, o, 9, 3.6f, .035f, .12f, .30f); escribe(sal + "/cielo.f32", F, o, 9);
     printf("  cielo guardado (%.1fs)\n", seg());
@@ -618,7 +629,7 @@ int main(int argc, char** argv) {
     int m = F.n(), N = max(48, (int)(144 * Q)); vector<float> o((size_t)m * 3, 0.f);
 #pragma omp parallel for schedule(dynamic, 512)
     for (int k = 0; k < m; k++) { const Texel& e = tx[F.sub[k]]; float* r = &o[(size_t)k * 3];
-      reune(mundos[nC + e.cfg], C, e.p, e.n, e.g, false, N, 0, (uint64_t)k + 5555555, [&](float p, int h, float) { if (h < 0) { if (h > -3) for (int c = 0; c < 3; c++) r[c] += p * (h == -1 ? 1.f : .85f); } else { const float* b = &B[(size_t)h * nf + 9]; for (int c = 0; c < 3; c++) r[c] += p * b[c]; } }); }
+      reune(mundos[nC + e.cfg], C, e, false, N, 0, (uint64_t)k + 5555555, [&](float p, int h, float) { if (h < 0) { if (h > -3) for (int c = 0; c < 3; c++) r[c] += p * (h == -1 ? 1.f : .85f); } else { const float* b = &B[(size_t)h * nf + 9]; for (int c = 0; c < 3; c++) r[c] += p * b[c]; } }); }
     filtra(F, o, 3, 3.6f, .035f, .12f, .30f); escribe(sal + "/abierto.f32", F, o, 3);
     printf("  cielo abierto guardado (%.1fs)\n", seg());
   }

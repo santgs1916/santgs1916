@@ -83,39 +83,37 @@ def tabla(h, w, mmx, mmy, seed, claro, medio, oscuro, anillos=95, fuerza=1.0, po
 
 
 def madera():
-    """Piso: tablones de 19 cm x 1,2 m con la veta de norte a sur (v)."""
-    W, H = 1024, 2048
-    an, la = 1.52, 2.40
-    n = 8
+    """Piso: tablones de roble natural de 20 cm x 1,8 m, con la veta de este a oeste (u), hacia la vista."""
+    H, W = 2048, 1536                 # se arma con la veta a lo largo de y y al final se voltea
+    an, la = 2.40, 3.60
+    n = 12
     pw, ph = W // n, H // 2
     im = np.zeros((H, W, 3))
     al = np.zeros((H, W))
     rs = np.random.RandomState(4)
-    off = [0, 700, 330, 980, 520, 180, 840, 430]
-    ton = rs.permutation(np.linspace(-1, 1, 16))
-    pal = [('#c39a6c', '#a87c50', '#7d5735'), ('#b98c5d', '#9c6f45', '#734d2e'), ('#ad8156', '#8f6641', '#69482c')]
+    off = [0, 700, 330, 980, 520, 180, 840, 430, 90, 610, 260, 900]
+    ton = rs.permutation(np.linspace(-1, 1, 24))
+    pal = [('#d8bf9a', '#c3a57c', '#9c7d58'), ('#d1b68f', '#bb9c73', '#947551'), ('#dcc5a3', '#c9ae88', '#a48661'), ('#ccb189', '#b5956b', '#8d6e4a')]
     for i in range(n):
         for j in range(2):
             k = i * 2 + j
-            p = [hx(c) for c in pal[rs.randint(3)]]
-            c, a = tabla(ph, pw, an * 1000 / W, la * 1000 / H, 100 + k * 17, *p, anillos=rs.uniform(60, 120), fuerza=rs.uniform(.6, 1.0))
-            g = 1 + .115 * ton[k]
-            c = c * g * np.array([1, 1 - .012 * ton[k], 1 - .03 * ton[(k + 5) % 16]])
-            y = np.arange(ph) * mm(la, H)
-            # junta
+            p = [hx(c) for c in pal[rs.randint(4)]]
+            c, a = tabla(ph, pw, an * 1000 / W, la * 1000 / H, 100 + k * 17, *p, anillos=rs.uniform(55, 115), fuerza=rs.uniform(.55, .95), poros=.8)
+            g = 1 + .075 * ton[k]
+            c = c * g * np.array([1, 1 - .010 * ton[k], 1 - .025 * ton[(k + 5) % 24]])
             xs = (np.arange(pw) + .5) * an * 1000 / W
             ys = (np.arange(ph) + .5) * la * 1000 / H
             dx = np.minimum(xs, xs[::-1])[None]
             dy = np.minimum(ys, ys[::-1])[:, None]
             d = np.minimum(dx, dy)
-            jn = np.clip(1 - d / 1.5, 0, 1)
-            c = c * (1 - .62 * np.broadcast_to(jn, (ph, pw))[..., None])
-            a = a - .8 * np.clip(1 - d / 2.6, 0, 1) ** 1.5
+            jn = np.clip(1 - d / 1.4, 0, 1)
+            c = c * (1 - .55 * np.broadcast_to(jn, (ph, pw))[..., None])
+            a = a - .7 * np.clip(1 - d / 2.4, 0, 1) ** 1.5
             yy = (np.arange(ph) + j * ph + off[i]) % H
             im[yy[:, None], np.arange(pw)[None] + i * pw] = c
             al[yy[:, None], np.arange(pw)[None] + i * pw] = a
-    s = guarda('madera', im, 82, 1)
-    s += relieve('madera_n', al, (an * 1000 / W, la * 1000 / H), 84, (1024, 512))
+    s = guarda('madera', im.transpose(1, 0, 2), 80, 1)
+    s += relieve('madera_n', al.T, (la * 1000 / H, an * 1000 / W), 82, (768, 1024))
     return s
 
 
@@ -207,12 +205,199 @@ def losetas(nombre, n, tam, tx, ty, base, var, junta, col_j, seed, nube=.05, gra
     return s
 
 
-def baldosa():
-    return losetas('baldosa', 1024, 1.2, .6, .3, '#9fa28b', .03, 3, '#8a8c79', 40, .035, .018, .5)
+def _hebra(q):
+    """Distancia (en píxeles) a la curva q = 0."""
+    gy = (np.roll(q, -1, 0) - np.roll(q, 1, 0)) / 2
+    gx = (np.roll(q, -1, 1) - np.roll(q, 1, 1)) / 2
+    return np.abs(q) / (np.hypot(gx, gy) + 2.0 / q.shape[0] * .5)
 
 
-def azulejo():
-    return losetas('azulejo', 1024, 1.2, .6, .3, '#e8e0c8', .012, 2.4, '#cfc6ac', 60, .010, .004, .6)
+def _marmol(n, seed, base, nube, veta, oro=None, fuerza=1.0, grosor=1.0, lineas=(1.0, .75, .55, .4), k=1, nubes=1.0):
+    """Mármol sin costuras: las vetas son curvas largas en diagonal, de grosor desigual, con hebras finas que las cruzan."""
+    y, x = np.mgrid[0:n, 0:n]
+    diag = lambda a, q: a[y, (x + q * y) % n]
+    im = np.zeros((n, n, 3)) + hx(base)
+    nb = diag(ruido(n, n, 3.6, 1.0, .5, seed), k)
+    nb2 = ruido(n, n, 2.6, seed=seed + 1)
+    im = mezcla(im, hx(nube), np.clip(nubes * (.26 * nb + .13 * nb2 + .08), 0, .8))
+    fino, medio = ruido(n, n, 2.2, seed=seed + 60, kmin=10), ruido(n, n, 3.0, seed=seed + 61, kmin=4)
+    tot = np.zeros((n, n))
+    e = n / 1024
+    for i, f in enumerate(lineas):
+        q = diag(ruido(n, n, 5.2 - .35 * i, 1, .40 + .1 * i, seed + 5 + i), k if i % 3 != 2 else -k)
+        q = q + .055 * medio + .016 * fino
+        d = _hebra(q) / e
+        g = np.clip(.45 + .55 * ruido(n, n, 2.8, seed=seed + 25 + i), .10, 2.2) * grosor * (5.2 if i == 0 else 2.6 if i == 1 else 1.5)
+        pres = np.clip(.62 + .55 * ruido(n, n, 3.2, seed=seed + 35 + i), .0, 1)
+        v = np.exp(-(d / g) ** 1.25) * f * pres
+        halo = np.exp(-d / (g * 6 + 5)) * f * .30 * pres
+        tot = 1 - (1 - tot) * (1 - np.clip(v + halo, 0, 1))
+    tot = np.clip(tot * fuerza * (1 + .10 * fino), 0, 1)
+    c = hx(veta) + 0 * im
+    if oro:
+        c = mezcla(c, hx(oro), np.clip(.15 + .65 * ruido(n, n, 3.0, seed=seed + 40), 0, 1))
+    im = im * (1 - tot[..., None]) + c * tot[..., None]
+    return im * (1 + .005 * ruido(n, n, .8, seed=seed + 50, kmin=30))[..., None]
+
+
+def marmol():
+    return guarda('marmol', _marmol(1536, 300, '#f4f2ee', '#dedcd8', '#8d8b8a', '#b39a72', .82, 1.0), 82, 1)
+
+
+def marmol_osc():
+    return guarda('marmol_osc', _marmol(1024, 340, '#151517', '#242427', '#ded8cc', '#c39a5c', .80, .42), 84, 1)
+
+
+def _placas(nombre, n, tam, tx, ty, fte, junta, col_j, var, seed, traba=0.0, rel=.4):
+    """Placas cortadas de un mármol grande: cada una sale de otro sitio del bloque."""
+    rs = np.random.RandomState(seed)
+    m = fte.shape[0]
+    p = (np.arange(n) + .5) * tam / n
+    X, Y = np.meshgrid(p, p)
+    nx, ny = round(tam / tx), round(tam / ty)
+    j = np.floor(Y / ty).astype(int) % ny
+    Xo = (X + (j % 2) * tx * traba) % tam
+    i = np.floor(Xo / tx).astype(int) % nx
+    ox, oy = rs.randint(0, m, (ny, nx)), rs.randint(0, m, (ny, nx))
+    gi = rs.randint(0, 2, (ny, nx))
+    px = m / 2.4                       # la fuente cubre 2,4 m
+    U, V_ = (Xo % tx) * px, (Y % ty) * px
+    U = np.where(gi[j, i] == 1, tx * px - U, U)
+    im = fte[(V_ + oy[j, i]).astype(int) % m, (U + ox[j, i]).astype(int) % m]
+    im = im * (1 + var * rs.uniform(-1, 1, (ny, nx)))[j, i][..., None]
+    dx = np.minimum(Xo % tx, tx - Xo % tx) * 1000
+    dy = np.minimum(Y % ty, ty - Y % ty) * 1000
+    d = np.minimum(dx, dy)
+    im = mezcla(im, hx(col_j) + 0 * im, np.clip((junta / 2 + .8 - d) / 1.6, 0, 1))
+    s = guarda(nombre, im, 82, 1)
+    alt = -rel * np.clip(1 - (d - junta / 2) / 2.4, 0, 1) ** 1.5
+    return s + relieve(nombre + '_n', alt, (mm(tam, n),) * 2, 80, (512, 512))
+
+
+def marmol_muro():
+    return _placas('marmol_muro', 1024, 2.4, 1.2, .6, _marmol(1024, 380, '#eeebe5', '#dcd7cf', '#a69f97', '#bfa67e', .55, .9), 2.0, '#cfcac1', .012, 5)
+
+
+def marmol_piso():
+    return _placas('marmol_piso', 1024, 2.4, .6, .6, _marmol(1024, 420, '#d6d1c8', '#c2bcb1', '#948d83', '#a8946f', .50, .8), 2.2, '#a9a49b', .03, 6)
+
+
+def porcelanato():
+    n = 1024
+    a = _marmol(n, 460, '#d6cfc3', '#c9c1b4', '#b5ac9d', None, .30, 1.6, (.8, .5), nubes=.8)
+    g = ruido(n, n, .6, seed=470, kmin=40)
+    return _placas('porcelanato', n, 2.4, 1.2, 1.2, a * (1 + .012 * g)[..., None], 2.2, '#b4ada0', .016, 7, rel=.35)
+
+
+def mosaico():
+    return losetas('mosaico', 512, .30, .05, .05, '#d5cfc4', .05, 2.4, '#b6afa3', 90, .03, .01, .8)
+
+
+def travertino():
+    n = 768
+    b = ruido(n, n, 2.0, 7, 1, 501)
+    c = ruido(n, n, 1.6, 5, 1, 502, kmin=6)
+    im = mezcla(hx('#e2d3ba'), hx('#c9b392'), np.clip(.45 + .22 * b + .10 * c, 0, 1))
+    po = np.clip((ruido(n, n, 1.0, 4, 1, 503, kmin=16, kmax=90) - 1.75) * 1.1, 0, 1)
+    im = im * (1 - .24 * po)[..., None]
+    return guarda('travertino', im, 80, 1)
+
+
+def _veloz(n, k0, k1, seed):
+    return ruido(n, n, .2, seed=seed, kmin=k0, kmax=k1)
+
+
+def boucle():
+    n = 512
+    a = _veloz(n, 15, 34, 601)
+    b = _veloz(n, 30, 80, 602)
+    h = np.abs(a) + .30 * b
+    g = np.clip(.86 + .13 * (h - h.mean()) / h.std() * .8, .52, 1.05)
+    im = np.repeat(g[..., None], 3, 2) * np.array([1, .992, .975])
+    return guarda('boucle', im, 78, 1) + relieve('boucle_n', 1.1 * h, (mm(.17, n),) * 2, 78)
+
+
+def cuero():
+    n = 512
+    a, b = _veloz(n, 26, 60, 611), _veloz(n, 26, 60, 612)
+    g = np.minimum(np.abs(a), np.abs(b))
+    return relieve('cuero_n', -.10 * np.exp(-g * 9) + .02 * ruido(n, n, 2.4, seed=613), (mm(.20, n),) * 2, 78)
+
+
+def sisal():
+    n = 256
+    y, x = np.mgrid[0:n, 0:n] / n
+    h = np.abs(np.sin(np.pi * y * 14)) ** .6
+    t = np.abs(np.sin(np.pi * (x * 22 + y * 14 * .5))) ** .8
+    f = ruido(n, n, .6, 6, 1, 621, kmin=12)
+    im = hx('#cbb081') * (.50 + .42 * h + .12 * t * h + .07 * f)[..., None]
+    return guarda('sisal', im, 78, 1) + relieve('sisal_n', 1.3 * h + .3 * t * h, (mm(.10, n),) * 2, 78)
+
+
+def teca():
+    return _mueble('teca', ('#cda26c', '#b48350', '#8a5f34'), 1300, 512, 1024, 1.6, .6, 4, anillos=80, fuerza=.7, vetas=1.3)
+
+
+def nogal():
+    return _mueble('nogal', ('#99704f', '#7b5539', '#523522'), 1500, 768, 1024, 1.6, 1.2, 4, anillos=62, fuerza=.95, vetas=1.35, poros=.8)
+
+
+def _tejido_suave(im, n0, n1, seed, f=.05):
+    return im * (1 + f * ruido(n0, n1, .4, seed=seed, kmin=60))[..., None]
+
+
+def tapete_sala():
+    """3,60 x 2,50 m: base crema con franjas de arena, como la orilla vista desde arriba."""
+    h, w = 800, 1152
+    Y, X = np.mgrid[0:h, 0:w] / np.array([h, w])[:, None, None]
+    im = np.zeros((h, w, 3)) + hx('#ebe4d6')
+    b = [ruido(h, w, 5.2, seed=700 + i) for i in range(3)]
+    f = ruido(h, w, 2.6, seed=705, kmin=8)
+    q = Y * .92 + X * .22 + .050 * b[0] + .035 * np.sin(X * 6.0 + 1.1) + .0025 * f
+    for c0, an, col, k in ((.17, .105, '#dccdb1', .85), (.42, .045, '#cdb48d', .80), (.56, .115, '#dfd2b9', .80), (.80, .030, '#b99b70', .75), (.95, .12, '#c5cbc3', .75), (.03, .05, '#c5cbc3', .6)):
+        d = np.abs(q - c0 - .020 * b[1]) - an * .5 * (1 + .30 * b[2]).clip(.3, 1.7)
+        im = mezcla(im, hx(col), np.clip(.5 - d / .0035, 0, 1) * k)
+        l = np.exp(-(np.abs(d - .012) / .0021) ** 2)
+        im = mezcla(im, hx('#b79a72'), l * .55)
+    d = np.minimum(np.minimum(X, 1 - X) * 3.6, np.minimum(Y, 1 - Y) * 2.5)
+    im = mezcla(im, hx('#d9cbb2'), (d < .030) * .9)
+    return guarda('tapete_sala', _tejido_suave(im, h, w, 710, .06), 80, 1)
+
+
+def tapete_ent():
+    h, w = 1024, 400
+    Y, X = np.mgrid[0:h, 0:w] / np.array([h, w])[:, None, None]
+    im = np.zeros((h, w, 3)) + hx('#d9ccb5')
+    r = ruido(h, w, 1.2, 1, 1, 720, kmin=8)
+    for i in range(17):
+        y = (i + .5) / 17
+        l = np.exp(-((Y - y) / .0035) ** 2)
+        im = mezcla(im, hx('#8d7a60'), l * .55)
+        ro = np.abs((X * 7) % 1 - .5) * 2
+        l = np.exp(-((Y - y - .018 * (ro - .5)) / .0022) ** 2)
+        im = mezcla(im, hx('#a9835a'), l * .6 * (i % 2))
+    im = mezcla(im, hx('#6f6250'), ((X < .035) | (X > .965)) * .6)
+    im = im * (1 + .03 * r)[..., None]
+    return guarda('tapete_ent', _tejido_suave(im, h, w, 721, .07), 80, 1)
+
+
+def arte4():
+    """Cuadro del baño: arcos y horizonte en tonos arena."""
+    n = 720
+    im = lienzo(n, n, '#ece6db')
+    d = ImageDraw.Draw(im)
+    X = lambda u, v: (u * n * 2, v * n * 2)
+    d.ellipse([*X(.24, .16), *X(.70, .62)], fill='#d9b48a')
+    d.rectangle([*X(0, .50), *X(1, 1)], fill='#ece6db')
+    d.pieslice([*X(.10, .34), *X(.62, .86)], 180, 360, fill='#c98f63')
+    d.pieslice([*X(.19, .43), *X(.53, .77)], 180, 360, fill='#ece6db')
+    d.pieslice([*X(.46, .44), *X(.90, .88)], 180, 360, fill='#8a9a86')
+    d.pieslice([*X(.56, .54), *X(.80, .78)], 180, 360, fill='#ece6db')
+    d.rectangle([*X(0, .60), *X(1, 1)], fill='#ece6db')
+    d.rectangle([*X(.10, .60), *X(.90, .612)], fill='#3f3a35')
+    for i, (y, a, b) in enumerate(((.68, .16, .84), (.735, .24, .74), (.79, .34, .62))):
+        d.rectangle([*X(a, y), *X(b, y + .009)], fill=['#b79a72', '#c9b08a', '#d3c2a4'][i])
+    return guarda('arte4', papel(im, n, n, 91, .03), 86)
 
 
 def piedra():
@@ -431,7 +616,8 @@ def pantalla():
     return guarda('pantalla', c, 84)
 
 
-TODAS = [madera, wengue, caoba, fresno, roble, granito, baldosa, azulejo, piedra, alfombra, tela, lino, toalla, ratan, felino, muro, arte1, arte2, arte3, revista, pantalla]
+TODAS = [madera, wengue, caoba, fresno, roble, nogal, teca, granito, marmol, marmol_osc, marmol_muro, marmol_piso, porcelanato, mosaico, travertino, piedra, alfombra, tela, lino, toalla, boucle, cuero, sisal, ratan, felino, muro,
+         tapete_sala, tapete_ent, arte1, arte2, arte3, arte4, revista]
 
 
 def _corre(n):

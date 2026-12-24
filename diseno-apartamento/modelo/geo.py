@@ -197,6 +197,9 @@ def caja(x0, x1, y0, y1, z0, z1, b=0.003, veta=None, sin='', color=None):
     c = (lo + hi) / 2
     h = (hi - lo) / 2
     e = np.where(np.arange(3)[None, :] == ej[:, None], h, h - b)
+    for t in sin.split():      # hacia una cara omitida no hay bisel: el canto llega hasta el plano
+        a = 'xyz'.index(t[1])
+        e[(ej != a) & (sg[:, a] == (-1 if t[0] == '-' else 1)), a] = h[a]
     v = c + sg * e
     n = np.zeros((24, 3))
     n[np.arange(24), ej] = sg[np.arange(24), ej]

@@ -1,30 +1,34 @@
-"""Cocina en L, barra y butacos."""
+"""Cocina en L, isla de mármol, café y despensa."""
 from muebles_base import *
+from nuevos import *
 
 Y0, YB, YM = 0.10, 0.86, 0.90        # zócalo, bajo mesón, mesón
 UI, UM, UT = 1.34, 1.69, 2.34        # aéreos: base, división, tope
 
 
 def dibujar(S):
-    meson(S)
-    bajos_norte(S)
-    bajos_este(S)
-    aereos(S)
-    estufa(S)
-    nevera(S)
-    sobre_meson(S)
-    barra(S)
+    with S.en(dx=4.18):        # la cocina de la imagen, completa
+        meson(S)
+        bajos_norte(S)
+        bajos_este(S)
+        aereos(S)
+        estufa(S)
+        nevera(S)
+        sobre_meson(S)
+    ala_cafe(S)
+    despensa(S)
+    isla(S)
 
 
 def meson(S):
-    it = S.item('meson', 'Mesón y salpicadero de granito', 'Granito oscuro de 4 cm a 90 cm de alto, en L, con lavaplatos y estufa integrados.', 'cocina')
-    L1 = Polygon([(3.72, 0.0), (6.22, 0.0), (6.22, 1.058), (5.605, 1.058), (5.605, 0.625), (3.72, 0.625)],
+    it = S.item('meson', 'Mesón de granito y salpicadero de mármol', 'Granito oscuro de 4 cm a 90 cm de alto, en L y con más superficie; el salpicadero ahora es de mármol de vetas grises.', 'cocina')
+    L1 = Polygon([(2.32, 0.0), (6.22, 0.0), (6.22, 1.058), (5.605, 1.058), (5.605, 0.625), (2.32, 0.625)],
                  [[(4.43, 0.13), (4.96, 0.13), (4.96, 0.555), (4.43, 0.555)]])
     S.add(losa(L1, YB, YM, 0.004), 'granito', hab='cocina', item=it, dens=1.1)
     S.add(losa(shbox(5.605, 1.662, 6.22, 2.165), YB, YM, 0.004), 'granito', hab='cocina', item=it, dens=1.1)
-    S.add(unir(caja(3.74, 6.20, YM, UI, 0.0, 0.02, b=0, sin='-z -y +y'), caja(6.20, 6.22, YM, UI, 0.02, 1.06, b=0, sin='+x -y +y'),
+    S.add(unir(caja(2.32, 3.742, YM, 2.60, 0.0, 0.02, b=0, sin='-z -y +y'), caja(3.742, 6.20, YM, UI, 0.0, 0.02, b=0, sin='-z -y +y'), caja(6.20, 6.22, YM, UI, 0.02, 1.06, b=0, sin='+x -y +y'),
                caja(6.20, 6.22, YM, 1.52, 1.06, 1.66, b=0, sin='+x -y'), caja(6.20, 6.22, YM, UI, 1.66, 2.165, b=0, sin='+x -y +y')),
-          'granito', hab='cocina', item=it, dens=0.9)
+          'marmol', hab='cocina', item=it, dens=0.9, uvo=(.3, .1))
     # lavaplatos
     it = S.item('lavaplatos', 'Lavaplatos de acero', 'Una poceta de 53 × 43 cm con grifería alta. El sifón se ve al abrir las puertas de abajo.', 'cocina')
     x0, x1, z0, z1, b = 4.43, 4.96, 0.13, 0.555, 0.70
@@ -36,7 +40,8 @@ def meson(S):
           plano([x0 + q, b, z0 + q], [x1 - x0 - 2 * q, 0, 0], [0, YM + .003 - b, 0], n=[0, 0, 1]), plano([x0 + q, b, z1 - q], [x1 - x0 - 2 * q, 0, 0], [0, YM + .003 - b, 0], n=[0, 0, -1]),
           plano([x0 + q, b, z0 + q], [x1 - x0 - 2 * q, 0, 0], [0, 0, z1 - z0 - 2 * q], n=[0, 1, 0])]
     S.add(unir(pz), 'acero_mate', hab='cocina', item=it, dens=0.7)
-    S.add(torno([(0, .004), (.03, .003), (.042, .005), (.044, .001)][::-1], 20).mover(4.695, b, .34), 'acero', hab='cocina', item=it, proxy='nulo')
+    S.add(caja(x0 + q - .002, x1 - q + .002, b - .002, YB, z0 + q - .002, z1 - q + .002, b=0, sin='+y'), 'acero_mate', hab='cocina', item=it, dens=.3, cfg=1)   # por debajo
+    S.add(torno([(.044, .001), (.042, .005), (.03, .003), (0, .004)], 20).mover(4.695, b, .34), 'acero', hab='cocina', item=it, proxy='nulo')
     g = [torno([(0, 0), (.026, 0), (.026, .01), (.014, .02), (.013, .06)], 16, quiebre=40).mover(4.695, YM, .072),
          tubo(np.vstack([[[4.695, YM + .05, .072], [4.695, YM + .18, .072]], arco([4.695, YM + .27, .072 + .085], .085, 180, 5, 12, 'zy'), [[4.695, YM + .235, .242]]]), .0105, 12),
          tubo(suave([[4.695, YM + .075, .072], [4.735, YM + .082, .072], [4.785, YM + .10, .072]], 6), .0062, 8)]
@@ -53,6 +58,9 @@ def bajos_norte(S):
     it = S.item('muebles_bajos', 'Muebles bajos', 'Blancos con marco y perillas pequeñas. Cajonera, gabinete del lavaplatos y esquinero.', 'cocina')
     S.add(caja(3.72, 3.74, 0.0, YB, 0.0, 0.612, b=.002, sin='-y'), 'laca', hab='cocina', item=it)
     zocalo(S, caja(4.34, 5.70, 0, Y0, 0.50, 0.54, b=0, sin='-y -z -x'), item=it)
+    # remate entre los muebles aéreos y el cielo raso
+    S.add(caja(3.74, 6.22, UT, 2.60, 0, .318, b=0, sin='-z +x -y +y'), 'muro', hab='cocina', dens=.7, zona='muros')
+    S.add(caja(5.902, 6.22, UT, 2.60, .318, 2.955, b=0, sin='-z +x -y +y'), 'muro', hab='cocina', dens=.7, zona='muros')
     # --- lavavajillas
     il = S.item('lavavajillas', 'Lavavajillas', 'Blanco de 60 cm, con panel negro. Se abre hacia abajo.', 'cocina')
     m = M(3.74)
@@ -78,7 +86,7 @@ def bajos_norte(S):
     S.add(m.poner(unir([vaso(.033, .1).girar('x', 180).mover(.09 + .08 * i, .55, -.12 - .09 * j) for i in range(3) for j in range(3)])), 'vidrio_obj', hab='cocina', item=il, proxy='nulo', ocluye=False)
     # --- gabinete del lavaplatos
     m = M(4.34)
-    cuerpo(S, m, .70, h, .57, it, 'cocina')
+    cuerpo(S, m, .70, h, .57, it, 'cocina', techo=False)
     hoja_mueble(S, m, 'coc_lp_1', 'Gabinete del lavaplatos', 0, .35, 0, h, 'izq', it, 'cocina', 'cocina', pom=(.35 - .03, h - .05))
     hoja_mueble(S, m, 'coc_lp_2', 'Gabinete del lavaplatos', .35, .70, 0, h, 'der', it, 'cocina', 'cocina', pom=(.35 + .03, h - .05))
     sif = [cil([.355, .60 - .02, -.25], [.355, .52, -.25], .02, 12), torno([(0, 0), (.036, 0), (.036, .07), (.02, .08)], 16, quiebre=35).mover(.355, .44, -.25),
@@ -242,10 +250,10 @@ def aereos(S):
     # luz bajo aéreos
     S.proxy('p_tira', (4.95, UI - .05, .20), .03, tam=.25)
     S.add(unir(caja(3.80, 5.86, UI - .0015, UI, .205, .225, b=0, sin='+y'), caja(5.995, 6.015, UI - .0015, UI, .36, 1.03, b=0, sin='+y'), caja(5.995, 6.015, UI - .0015, UI, 1.69, 2.10, b=0, sin='+y')),
-          'led_cocina', hab='cocina', proxy='p_tira', ocluye=False)
-    S.luz('cocina', 'linea', (3.85, UI - .012, .265), fin=(5.82, UI - .012, .265), lm=520)
-    S.luz('cocina', 'linea', (5.955, UI - .012, .40), fin=(5.955, UI - .012, 1.0), lm=170)
-    S.luz('cocina', 'linea', (5.955, UI - .012, 1.72), fin=(5.955, UI - .012, 2.08), lm=100)
+          'led_cocina_led', hab='cocina', proxy='p_tira', ocluye=False)
+    S.luz('cocina_led', 'linea', (3.85, UI - .012, .265), fin=(5.82, UI - .012, .265), lm=520)
+    S.luz('cocina_led', 'linea', (5.955, UI - .012, .40), fin=(5.955, UI - .012, 1.0), lm=170)
+    S.luz('cocina_led', 'linea', (5.955, UI - .012, 1.72), fin=(5.955, UI - .012, 2.08), lm=100)
     # campana
     ic = S.item('campana', 'Campana extractora', 'Inclinada, integrada entre los aéreos, sobre la estufa.', 'cocina')
     m = Marco('O', (6.22, 0, 1.064))
@@ -498,31 +506,97 @@ def butaco(S, x, z, ang, n):
         S.add(m.girar('y', ang).mover(x, 0, z), mt, hab='cocina', item=it, dens=.8 if mt == 'cuerina' else .5)
 
 
-def barra(S):
-    it = S.item('barra', 'Barra de granito', 'De 79 × 114 cm, apoyada contra la columna. Por el lado de la cocina tiene puertas y cajones.', 'cocina')
-    k = dict(hab='cocina', item=it)
-    S.add(losa(shbox(3.72, 1.49, 4.51, 2.63), YB, YM, .004), 'granito', dens=1.1, **k)
-    S.add(unir(caja(3.965, 3.985, 0, YB, 1.505, 2.63, b=.002, sin='-y +y +z'), caja(3.985, 4.47, 0, YB, 1.505, 1.525, b=.002, sin='-y +y -x')), 'laca', **k)
-    zocalo(S, caja(4.37, 4.41, 0, Y0, 1.525, 2.63, b=0, sin='-y -x'), item=it)
-    M = Marco('E', (4.47, Y0, 2.628))
-    h = YB - Y0 - .004
-    cuerpo(S, M, .40, h, .47, it, 'cocina')
-    v = [0, .29, .56, h]
+def isla(S):
+    k = dict(hab='cocina')
+    it = S.item('barra', 'Isla de mármol', 'La barra creció a isla: 2,60 × 1,00 m en mármol blanco que baja hasta el piso. Del lado de la cocina conserva sus cajones y puertas.', 'cocina')
+    x0, x1, z0, z1, h1, e = 6.10, 8.70, 1.72, 2.72, .92, .05
+    S.add(losa(shbox(x0, z0, x1, z1), h1 - e, h1, .004), 'marmol', item=it, dens=1.15, uvo=(.15, .35), **k)
+    S.add(unir(caja(x0, x0 + e, 0, h1 - e, z0, z1, b=.002, sin='-y +y'), caja(x1 - e, x1, 0, h1 - e, z0, z1, b=.002, sin='-y +y')), 'marmol', item=it, dens=.95, uvo=(.7, .2), **k)
+    # espalda de nogal acanalado, del lado de los butacos
+    a, b, zb = x0 + e, x1 - e, 2.34
+    S.panel_luz('l_isla', 'nogal', [a, .10, zb + .022], [b - a, 0, 0], [0, h1 - e - .10, 0], [0, 0, 1], 'cocina', dens=.8, color='#d0d0d0')
+    n = 62
+    u = np.linspace(0, b - a, n * 8 + 1)
+    s = np.abs(np.sin(np.pi * u / (b - a) * n)) ** .62
+    P = np.stack([np.stack([a + u, np.full_like(u, y), zb + .018 * s], 1) for y in (.10, h1 - e)], 1)
+    m = rejilla(P, uv=np.stack(np.broadcast_arrays((u + .13 * np.floor(u / (b - a) * n - 1e-6))[:, None], np.array([.1, .87])[None]), -1))
+    if m.n[:, 2].mean() < 0:
+        m.n, m.f = -m.n, m.f[:, ::-1]
+    m.c = np.repeat((.38 + .62 * s ** 1.2)[:, None], 2, 1).reshape(-1, 1) * np.ones((1, 3))
+    S.add(m, 'nogal', item=it, lm_de='l_isla', **k)
+    S.add(unir(caja(a, b, 0, .10, 2.26, 2.28, b=0, sin='-y -z -x +x +y'), caja(a, b, 0, .10, 1.84, 1.86, b=0, sin='-y +z -x +x +y'), plano([a, .10, 1.80], [b - a, 0, 0], [0, 0, .542], n=[0, -1, 0])), 'negro', item=it, dens=.5, **k)
+    # luz rasante en el zócalo
+    S.add(unir(caja(a + .02, b - .02, .096, .0985, 2.300, 2.308, b=0, sin='+y'), caja(a + .02, b - .02, .096, .0985, 1.822, 1.830, b=0, sin='+y')), 'led_cocina_led', item=it, proxy='nulo', ocluye=False, **k)
+    S.luz('cocina_led', 'linea', (a + .03, .092, 2.304), fin=(b - .03, .092, 2.304), lm=300, mira=(0, -1, .35))
+    S.luz('cocina_led', 'linea', (a + .03, .092, 1.826), fin=(b - .03, .092, 1.826), lm=260, mira=(0, -1, -.35))
+    # --- muebles hacia la cocina
+    ZF, H = 1.785, h1 - e - Y0 - .004
+    M = lambda x: Marco('N', (x, Y0, ZF))
+    m0 = M(8.645)
+    cuerpo(S, m0, .40, H, .47, it, 'cocina')
+    v = [0, .29, .56, H]
     fn = [d_ollas2, d_manteles, d_varios]
     for i in range(3):
-        cajon(S, M, f'barra_caj_{i + 1}', ['Cajón hondo de la barra', 'Cajón de manteles', 'Cajón de la barra'][i], 0, .40, v[i], v[i + 1], .43, it, 'cocina', 'cocina', cfg=3 - i, pom=(.20, (v[i] + v[i + 1]) / 2), dentro=fn[i])
-    m = Marco('E', (4.47, Y0, 2.228))
-    cuerpo(S, m, .70, h, .47, it, 'cocina', entre=(.37,))
-    hoja_mueble(S, m, 'barra_p1', 'Gabinete de la barra', 0, .35, 0, h, 'izq', it, 'cocina', 'cocina', pom=(.32, h - .05))
-    hoja_mueble(S, m, 'barra_p2', 'Gabinete de la barra', .35, .70, 0, h, 'der', it, 'cocina', 'cocina', pom=(.38, h - .05))
+        cajon(S, m0, f'barra_caj_{i + 1}', ['Cajón hondo de la isla', 'Cajón de manteles', 'Cajón de la isla'][i], 0, .40, v[i], v[i + 1], .43, it, 'cocina', 'cocina', cfg=3 - i, pom=(.20, (v[i] + v[i + 1]) / 2), dentro=fn[i])
+    m = M(8.245)
+    cuerpo(S, m, .70, H, .47, it, 'cocina', entre=(.37,))
+    hoja_mueble(S, m, 'barra_p1', 'Gabinete de la isla', 0, .35, 0, H, 'izq', it, 'cocina', 'cocina', pom=(.32, H - .05))
+    hoja_mueble(S, m, 'barra_p2', 'Gabinete de la isla', .35, .70, 0, H, 'der', it, 'cocina', 'cocina', pom=(.38, H - .05))
     S.proxy('p_ba', m.p(.35, .17, -.2), .14, cfg=1)
     S.proxy('p_bb', m.p(.35, .5, -.2), .14, cfg=1)
     lic = unir(torno([(0, 0), (.07, 0), (.075, .02), (.065, .11), (.055, .13), (0, .13)], 20, quiebre=40).color('#2c2c2e'), torno([(.05, .13), (.062, .30), (.06, .32), (0, .325)], 20, quiebre=40).color('#cfd6d8'), torno([(.05, .32), (.05, .34), (0, .345)], 20, quiebre=30).color('#2c2c2e'))
     tos = unir(cojin(.27, .17, .15, .03, 3).color('#d5d2cb').mover(0, .095, 0), caja(-.10, .10, .176, .182, -.035, -.012, b=0).color('#26262a'), caja(-.10, .10, .176, .182, .012, .035, b=0).color('#26262a'))
-    S.add(m.poner(unir(lic.mover(.15, .02, -.2), tos.mover(.48, .018, -.2))), 'mate', cfg=1, proxy='p_ba', **k)
-    S.add(m.poner(unir(cuenco(.12, .08).color('#e3ddd0').mover(.17, .38, -.2), cuenco(.10, .07).color('#8a9a86').mover(.17, .405, -.2), *[libro(.23, .17, e, c).mover(x, .38, -.13) for x, e, c in ((.42, .03, '#a4452e'), (.452, .025, '#e2c27a'), (.485, .035, '#355f6b'), (.522, .03, '#5a6f45'))])), 'mate', cfg=1, proxy='p_bb', **k)
+    S.add(m.poner(unir(lic.mover(.15, .02, -.2), tos.mover(.48, .018, -.2))), 'mate', cfg=1, proxy='p_ba', item=it, **k)
+    S.add(m.poner(unir(cuenco(.12, .08).color('#e3ddd0').mover(.17, .38, -.2), cuenco(.10, .07).color('#8a9a86').mover(.17, .405, -.2), *[libro(.23, .17, e_, c).mover(x, .38, -.13) for x, e_, c in ((.42, .03, '#a4452e'), (.452, .025, '#e2c27a'), (.485, .035, '#355f6b'), (.522, .03, '#5a6f45'))])), 'mate', cfg=1, proxy='p_bb', item=it, **k)
+    m = M(7.545)
+    cuerpo(S, m, .80, H, .47, it, 'cocina')
+    q = [0, .38, H]
+    for i in range(2):
+        cajon(S, m, f'isla_caj_{i + 1}', ['Cajón de vajilla', 'Cajón de bandejas'][i], 0, .80, q[i], q[i + 1], .43, it, 'cocina', 'cocina', cfg=2 - i, pom=[(.25, (q[i] + q[i + 1]) / 2), (.55, (q[i] + q[i + 1]) / 2)], dentro=[d_vajilla, d_bandejas][i])
+    # nicho abierto con vinos y libros de cocina
+    m = M(6.745)
+    w = 6.745 - a
+    S.add(m.poner(unir(plano([0, 0, -.47], [w, 0, 0], [0, H, 0], n=[0, 0, 1]), plano([0, 0, -.47], [0, 0, .49], [0, H, 0], n=[1, 0, 0]), plano([w, 0, -.47], [0, 0, .49], [0, H, 0], n=[-1, 0, 0]), plano([0, .0, -.47], [w, 0, 0], [0, 0, .49], n=[0, 1, 0]), plano([0, H, -.47], [w, 0, 0], [0, 0, .49], n=[0, -1, 0]))), 'nogal', item=it, dens=.7, **k)
+    S.add(m.poner(caja(0, w, .40, .42, -.47, .015, b=.002, veta='x', sin='-x +x -z')), 'nogal', item=it, dens=.8, **k)
+    S.proxy('p_isl0', m.p(w / 2, .16, -.12), .10)
+    S.proxy('p_isl1', m.p(w / 2, .55, -.12), .10)
+    vi = [botella(.30, .037, .014, c, '#efe6d2', c2).girar('x', -90).mover(.09 + .115 * (i % 5) + (.057 if i > 4 else 0), .040 + (.066 if i > 4 else 0), -.33) for i, (c, c2) in enumerate((('#1f2f22', '#5a1420'), ('#2a1418', '#c9a13a'), ('#1f2f22', '#5a1420'), ('#3a4a2a', '#e8dfc6'), ('#2a1418', '#7d2f2a'), ('#1f2f22', '#c9a13a'), ('#1f2f22', '#5a1420'), ('#2a1418', '#e8dfc6'), ('#3a4a2a', '#5a1420')))]
+    S.add(m.poner(unir(vi)), 'esmalte_osc', item=it, proxy='p_isl0', **k)
+    S.add(m.poner(unir(fila_libros(.30, 77, (.20, .27), (.17, .22)).mover(.05, .421, -.05), jarron('cuenco', .09, .10).color('#d9cbb4').mover(.47, .421, -.17))), 'mate', item=it, proxy='p_isl1', **k)
+    # --- lo de la barra original, encima de la isla
+    with S.en(dx=2.98, dy=.02, dz=.33):
+        flores_barra(S)
+    with S.en(dx=4.30, dy=.02, dz=-.42):
+        planta_barra(S)
+    with S.en(dx=3.42, dy=.02, dz=.47):
+        tacitas(S)
+    ib = S.item('frutero', 'Frutero', 'Cuenco de madera con limones y duraznos.', 'cocina')
+    c = np.array([7.72, .92, 2.06])
+    S.add(cuenco(.145, .075).mover(*c), 'nogal', item=ib, dens=.8, **k)
+    S.proxy('p_fru', c + [0, .09, 0], .10)
+    S.add(unir([esfera(c + [.068 * np.cos(q), .062 + .012 * (i % 2), .068 * np.sin(q)], .036, 16, 11, ry=.034).color(['#e3b23c', '#d9803f', '#e8c94a', '#c9552f'][i % 4]) for i, q in enumerate(np.arange(0, 6.2, 1.047))] + [esfera(c + [0, .098, 0], .036, 16, 11).color('#d9803f')]), 'mate', item=ib, proxy='p_fru', **k)
+    butaco(S, 6.72, 2.90, 4, 1)
+    butaco(S, 7.42, 2.88, -3, 2)
+    butaco(S, 8.12, 2.93, 14, 3)
+    # --- lámparas colgantes
+    il = S.item('lamparas_isla', 'Lámparas colgantes', 'Tres campanas negras con interior dorado sobre la isla. Se prenden y apagan con un clic.', 'cocina')
+    for i, x in enumerate((6.72, 7.40, 8.08)):
+        y, z = 1.66, 2.20
+        S.proxy(f'p_col{i}', (x, y + .05, z), .12, tam=.6)
+        S.add(torno([(.105, 0), (.103, .020), (.085, .085), (.050, .135), (.024, .150), (.020, .185), (.008, .190), (.004, .30)], 40, quiebre=55).mover(x, y, z), 'negro', item=il, proxy=f'p_col{i}', **k)
+        q = torno([(.048, .130), (.082, .083), (.099, .020), (.103, .0)], 40, quiebre=60).mover(x, y, z)
+        if ((q.v - [x, y, z])[:, [0, 2]] * q.n[:, [0, 2]]).sum(1).mean() > 0:
+            q.n, q.f = -q.n, q.f[:, ::-1]
+        S.add(q.color('#ffcf86'), 'led_isla', item=il, proxy='nulo', ocluye=False, **k)
+        S.add(esfera((x, y + .045, z), .032, 18, 12), 'led_isla', item=il, proxy='nulo', ocluye=False, **k)
+        S.add(cil([x, y + .30, z], [x, 2.585, z], .0022, 6, tapas=False), 'hierro', item=il, proxy='nulo', ocluye=False, **k)
+        S.add(torno([(0, 0), (.045, 0), (.045, .018), (0, .018)], 24, quiebre=30).mover(x, 2.582, z), 'negro', item=il, proxy='nulo', zona='cielo', **k)
+        S.luz('isla', 'disco', (x, y + .012, z), r=.045, lm=620, haz=1.2)
+
+
+def flores_barra(S):
     # flores color vino en florero rayado, cuenco y planta
-    it = S.item('flores_barra', 'Florero con flores color vino', 'Sobre la barra, con ramas y un florero rayado café y blanco.', 'cocina')
+    it = S.item('flores_barra', 'Florero con flores color vino', 'Sobre la isla, con ramas y un florero rayado café y blanco.', 'cocina')
     c = np.array([4.02, YM, 1.86])
     fl = torno([(0, 0), (.045, 0), (.062, .03), (.07, .08), (.06, .13), (.036, .165), (.04, .18), (.036, .18), (.032, .165), (0, .16)], 26, quiebre=60)
     y = fl.v[:, 1]
@@ -541,15 +615,176 @@ def barra(S):
         for _ in range(2):
             ms.append(hoja_cinta(c + q * .5 + [0, .2 + .05 * rs.rand(), 0], [np.cos(a + rs.randn()), .7, np.sin(a + rs.randn())], .09, .014, .4, '#3f5a2c', '#6f8a4a', 4))
     S.add(unir(ms), 'hoja', hab='cocina', item=it, proxy='p_flb')
-    it = S.item('planta_barra', 'Planta pequeña', 'En la esquina de la barra, contra la columna.', 'cocina')
+
+
+def planta_barra(S):
+    it = S.item('planta_barra', 'Planta pequeña', 'En la esquina de la isla.', 'cocina')
     S.add(torno([(0, 0), (.045, 0), (.06, .09), (.056, .09), (.05, .075), (0, .075)], 22, quiebre=40).color('#dedad2').mover(4.10, YM, 2.47), 'loza', hab='cocina', item=it, dens=.7)
     S.proxy('p_plb', (4.10, YM + .2, 2.47), .11)
     S.add(arbusto(.125, 130, 11, .085, .010).mover(4.10, YM + .165, 2.47), 'hoja', hab='cocina', item=it, proxy='p_plb')
-    it = S.item('tacitas', 'Tacitas de café', 'Dos tazas claras hacia la orilla de la barra.', 'cocina')
+
+
+def tacitas(S):
+    it = S.item('tacitas', 'Tacitas de café', 'Dos tazas claras hacia la orilla de la isla.', 'cocina')
     for x, z, a in ((4.36, 1.80, 20), (4.38, 1.95, 200)):
         S.add(unir(plato(.062, .012), taza(.033, .055).mover(0, .006, 0)).color('#e9e2d6').girar('y', a).mover(x, YM, z), 'loza', hab='cocina', item=it, dens=.6)
-    butaco(S, 3.455, 1.765, 5, 1)
-    butaco(S, 3.465, 2.335, 27, 2)
+
+
+def d_vajilla(S, M, nd, r, cfg):
+    y = r[2] + .003
+    S.add(M.poner(unir(pila_platos(8, .135).mover(.18, y, -.23), pila_platos(8, .10).mover(.44, y, -.16), *[cuenco(.075, .06).mover(.62, y + .02 * i, -.14) for i in range(4)], *[cuenco(.085, .065).mover(.60, y + .02 * i, -.33) for i in range(3)]).color('#f1eee7')), 'loza', nodo=nd, hab='cocina', cfg=cfg, dens=.35)
+
+
+def d_bandejas(S, M, nd, r, cfg):
+    y = r[2]
+    S.add(M.poner(unir(caja(.05, .42, y, y + .018, -.38, -.08, b=.004).color('#8a5a34'), caja(.07, .40, y + .019, y + .034, -.36, -.10, b=.004).color('#c9a77a'), cuenco(.13, .08).color('#9a6a3c').mover(.60, y, -.23), cuenco(.10, .065).color('#7b4a2a').mover(.60, y + .025, -.23))), 'mate', nodo=nd, hab='cocina', cfg=cfg, dens=.35)
+
+
+# ------------------------------------------------------------------ ala nueva: café, vinos y repisas
+def ala_cafe(S):
+    k = dict(hab='cocina')
+    # --- columna de nogal con cafetera empotrada (x 5,90 a 6,50)
+    it = S.item('columna_cafe', 'Columna del café', 'De piso a cielo raso en nogal: cafetera empotrada, bandeja tibia para tazas y dos gabinetes.', 'cocina')
+    x0, x1, zf, H = 5.90, 6.50, .605, 2.60
+    M = Marco('S', (x0, 0, zf))
+    w, d, t = x1 - x0, .60, .020
+    S.add(M.poner(unir(caja(0, t, 0, H, -d, 0, b=.002, veta='y', sin='-z -y +y'), caja(w - t, w, 0, H, -d, 0, b=.002, veta='y', sin='-z -y +y'), caja(t, w - t, .0, .08, -.06, -.04, b=0, sin='-y -z'),
+                       *[caja(t, w - t, y, y + t, -d + .01, 0, b=.0015, veta='x', sin='-x +x -z') for y in (.86, 1.02, 1.50)])), 'nogal', item=it, dens=.8, **k)
+    a = Marco('S', M.p(t, .08, 0))
+    cuerpo(S, a, w - 2 * t, .78, d - .05, it, 'cocina', mat='nogal', t=.003, entre=(.38,), veta='x', frente=False)
+    hoja_mueble(S, a, 'cafe_p1', 'Gabinete bajo del café', 0, w - 2 * t, 0, .775, 'izq', it, 'cocina', 'cocina', estilo='lisa', mat='nogal', veta='y', w0=-.02, pom=(w - 2 * t - .035, .66), pom_malla=tirador(.14, True, .0045, .02), pom_mat='laton')
+    S.proxy('p_cf0', a.p(.28, .16, -.25), .12, cfg=1)
+    S.proxy('p_cf1', a.p(.28, .54, -.25), .12, cfg=1)
+    S.add(a.poner(unir(paquete(.12, .24, .08, '#3d251a', '#d9b98a').mover(.12, .005, -.20), paquete(.12, .22, .08, '#7b2d26', '#f0e2c6').mover(.27, .005, -.20), paquete(.12, .24, .08, '#26343a', '#c9a13a').mover(.42, .005, -.20))), 'mate', cfg=1, proxy='p_cf0', item=it, **k)
+    S.add(a.poner(unir(*[lata(.045, .13, c).mover(.09 + .11 * i, .386, -.18) for i, c in enumerate(('#c9b79a', '#2f4858', '#8a9a86', '#b5623f'))])), 'mate', cfg=1, proxy='p_cf1', item=it, **k)
+    # bandeja tibia
+    cajon(S, M, 'cafe_caj', 'Bandeja tibia para tazas', t, w - t, .882, 1.018, .45, it, 'cocina', 'cocina', cfg=1, estilo='lisa', mat='negro', w0=-.02, mat_c='acero_mate', ext=.30, pom=(w / 2, .985), pom_malla=tirador(.36, False, .0045, .018), pom_mat='acero',
+          dentro=lambda S, M, nd, r, cfg: S.add(M.poner(unir([taza(.036, .06).girar('y', 25 * i).mover(.12 + .11 * (i % 4), r[2], -.14 - .13 * (i // 4)) for i in range(8)]).color('#f1ece2')), 'loza', nodo=nd, hab='cocina', cfg=cfg, dens=.35))
+    ic = S.item('cafetera', 'Cafetera empotrada', 'Muele y prepara: espresso, americano o cappuccino.', 'cocina')
+    y0, y1 = 1.042, 1.498
+    hu = [(.12, y0 + .05), (w - .12, y0 + .05), (w - .12, y0 + .28), (.12, y0 + .28)]
+    S.add(M.poner(cara_poligono(Polygon([(t, y0), (w - t, y0), (w - t, y1), (t, y1)], [hu]), 2, .004, 1)), 'negro', item=ic, dens=.8, **k)
+    S.add(M.poner(unir(plano([.12, y0 + .05, -.14], [w - .24, 0, 0], [0, .23, 0], n=[0, 0, 1]), plano([.12, y0 + .05, -.14], [0, 0, .144], [0, .23, 0], n=[1, 0, 0]), plano([w - .12, y0 + .05, -.14], [0, 0, .144], [0, .23, 0], n=[-1, 0, 0]), plano([.12, y0 + .28, -.14], [w - .24, 0, 0], [0, 0, .144], n=[0, -1, 0]))), 'negro', item=ic, dens=.5, **k)
+    S.add(M.poner(unir(caja(.12, w - .12, y0 + .045, y0 + .058, -.14, .006, b=.001), cil([w / 2 - .03, y0 + .20, -.06], [w / 2 - .03, y0 + .27, -.06], .010, 12), cil([w / 2 + .03, y0 + .20, -.06], [w / 2 + .03, y0 + .27, -.06], .010, 12), caja(w / 2 - .06, w / 2 + .06, y0 + .235, y0 + .28, -.09, -.03, b=.004))), 'acero', item=ic, dens=.4, **k)
+    S.add(M.poner(caja(w / 2 - .10, w / 2 + .10, y0 + .335, y0 + .385, .004, .0055, b=0, sin='-z', color='#20343c')), 'plastico', item=ic, proxy='nulo', **k)
+    S.add(M.poner(taza(.034, .055).color('#f1ece2').mover(w / 2, y0 + .058, -.06)), 'loza', item=ic, dens=.4, **k)
+    a = Marco('S', M.p(t, 1.522, 0))
+    hh = H - 1.522 - .004
+    cuerpo(S, a, w - 2 * t, hh, d - .05, it, 'cocina', mat='nogal', t=.003, entre=(.36, .72), veta='x', frente=False)
+    hoja_mueble(S, a, 'cafe_p2', 'Gabinete alto del café', 0, w - 2 * t, 0, hh, 'izq', it, 'cocina', 'cocina', estilo='lisa', mat='nogal', veta='y', w0=-.02, pom=(w - 2 * t - .035, .13), pom_malla=tirador(.14, True, .0045, .02), pom_mat='laton')
+    S.proxy('p_cf2', a.p(.28, .14, -.25), .12, cfg=1)
+    S.proxy('p_cf3', a.p(.28, .50, -.25), .12, cfg=1)
+    S.add(a.poner(unir(*[taza(.041, .09).girar('y', 40 * i).mover(.08 + .10 * (i % 5), .004, -.13 - .13 * (i // 5)) for i in range(10)]).color('#e9e2d4')), 'loza', cfg=1, proxy='p_cf2', item=it, **k)
+    S.add(a.poner(unir(jarron('esfera', .17, .07).color('#6f7f86').mover(.14, .364, -.2), cuenco(.10, .08).color('#e3ddd0').mover(.38, .364, -.2))), 'loza', cfg=1, proxy='p_cf3', item=it, **k)
+    # --- cava de vinos bajo el mesón (x 6,50 a 7,10)
+    iv = S.item('cava', 'Cava de vinos', 'Con puerta de vidrio, luz interior y espacio para 36 botellas.', 'cocina')
+    M = Marco('S', (6.50, Y0, .59))
+    w, h = .60, YB - Y0 - .004
+    S.add(caja(6.50, 7.90, 0, Y0, .50, .54, b=0, sin='-y -z -x +x'), 'laca', hab='cocina', dens=.5, item='muebles_bajos')
+    S.add(M.poner(unir(plano([.012, .012, -.52], [w - .024, 0, 0], [0, h - .024, 0], n=[0, 0, 1]), plano([.012, .012, -.52], [0, 0, .52], [0, h - .024, 0], n=[1, 0, 0]), plano([w - .012, .012, -.52], [0, 0, .52], [0, h - .024, 0], n=[-1, 0, 0]), plano([.012, .012, -.52], [w - .024, 0, 0], [0, 0, .52], n=[0, 1, 0]), plano([.012, h - .012, -.52], [w - .024, 0, 0], [0, 0, .52], n=[0, -1, 0]),
+                       cara_poligono(Polygon([(0, 0), (w, 0), (w, h), (0, h)], [[(.012, .012), (w - .012, .012), (w - .012, h - .012), (.012, h - .012)]]), 2, 0, 1))), 'negro', item=iv, dens=.5, **k)
+    bo, re_ = [], []
+    for f in range(5):
+        y = .065 + .135 * f
+        re_.append(caja(.016, w - .016, y - .040, y - .030, -.50, -.05, b=.002, veta='x', sin='-z'))
+        for i in range(6):
+            c, c2 = (('#1f2f22', '#5a1420'), ('#2a1418', '#c9a13a'), ('#3a4a2a', '#e8dfc6'))[(i * 2 + f) % 3]
+            bo.append(botella(.30, .0375, .014, c, '#efe6d2', c2).girar('x', 90).mover(.065 + .094 * i, y + .008, -.38))
+    S.proxy('p_cava', M.p(.3, .38, -.10), .10, tam=.7)
+    S.add(M.poner(unir(re_)), 'roble', item=iv, proxy='p_cava', **k)
+    S.add(M.poner(unir(bo)), 'esmalte_osc', item=iv, proxy='p_cava', **k)
+    S.add(M.poner(caja(.03, w - .03, h - .016, h - .013, -.03, -.022, b=0, sin='+y')), 'led_cocina_led', item=iv, proxy='nulo', ocluye=False, **k)
+    S.luz('cocina_led', 'linea', M.p(.04, h - .020, -.026), fin=M.p(w - .04, h - .020, -.026), lm=150, mira=M.d(0, -1, -.5))
+    nd = S.giro('cava', 'Cava de vinos', M.p(w - .012, 0, .012), M.d(0, 1, 0), 96, 'cocina', cfg=1)
+    S.add(M.poner(unir(caja(.003, w - .003, .003, .05, .002, .024, b=.002), caja(.003, w - .003, h - .05, h - .003, .002, .024, b=.002), caja(.003, .048, .05, h - .05, .002, .024, b=.002), caja(w - .048, w - .003, .05, h - .05, .002, .024, b=.002))), 'negro', nodo=nd, item=iv, dens=.7, **k)
+    S.add(M.poner(plano([.048, .05, .012], [w - .096, 0, 0], [0, h - .10, 0], n=[0, 0, 1])), 'vidrio_obj', nodo=nd, item=iv, proxy='nulo', ocluye=False, **k)
+    S.add(M.poner(tirador(.46, True, .006, .03).mover(.026, h / 2, .024)), 'laton', nodo=nd, item=iv, proxy='nulo', **k)
+    # --- cajonera ancha (x 7,10 a 7,90)
+    ib = 'muebles_bajos'
+    M = Marco('S', (7.10, Y0, .59))
+    w = .80
+    cuerpo(S, M, w, h, .56, ib, 'cocina')
+    q = [0, .29, .56, h]
+    for i in range(3):
+        cajon(S, M, f'cafe_caj_{i + 1}', ['Cajón de electrodomésticos', 'Cajón de moldes', 'Cajón de repostería'][i], 0, w, q[i], q[i + 1], .52, ib, 'cocina', 'cocina', cfg=3 - i, ext=.38, pom=[(.22, (q[i] + q[i + 1]) / 2), (.58, (q[i] + q[i + 1]) / 2)], dentro=[d_electro, d_moldes, d_reposteria][i])
+    # --- repisas de nogal con luz
+    ir = S.item('repisas', 'Repisas de nogal', 'Dos repisas flotantes con luz LED sobre el mármol.', 'cocina')
+    for y in (1.44, 1.86):
+        S.add(caja(6.62, 7.80, y, y + .038, .02, .27, b=.003, veta='x', sin='-z'), 'nogal', item=ir, dens=.9, **k)
+        S.add(caja(6.66, 7.76, y - .003, y - .0005, .032, .040, b=0, sin='+y'), 'led_cocina_led', item=ir, proxy='nulo', ocluye=False, **k)
+        S.luz('cocina_led', 'linea', (6.68, y - .006, .036), fin=(7.74, y - .006, .036), lm=300, mira=(0, -1, .25))
+    S.proxy('p_rep1', (7.0, 1.56, .15), .07)
+    S.proxy('p_rep2', (7.0, 1.98, .15), .07)
+    y = 1.478
+    S.add(unir(pila_platos(5, .11).mover(6.78, y, .145), cuenco(.075, .06).mover(7.02, y, .15), cuenco(.075, .06).mover(7.02, y + .02, .15), jarron('cilindro', .15, .045).mover(7.66, y, .14)).color('#ece5d8'), 'loza', item=ir, proxy='p_rep1', **k)
+    S.add(unir(*[vaso(.034, .10).mover(7.20 + .085 * i, y, .12 + .075 * (j)) for i in range(4) for j in range(2)]), 'vidrio_obj', item=ir, proxy='nulo', ocluye=False, **k)
+    y = 1.898
+    S.add(unir(jarron('esfera', .17, .075).color('#b5623f').mover(7.64, y, .145), jarron('anfora', .20, .07).color('#e8dfcf').mover(7.45, y, .14)), 'loza', item=ir, proxy='p_rep2', **k)
+    S.add(fila_libros(.30, 91, (.19, .25), (.13, .17)).mover(6.70, y, .235), 'mate', item=ir, proxy='p_rep2', **k)
+    S.proxy('p_rep3', (7.16, 2.05, .15), .08)
+    S.add(torno([(0, 0), (.045, 0), (.06, .085), (.056, .085), (.05, .07), (0, .07)], 26, quiebre=40).color('#dedad2').mover(7.16, y, .15), 'loza', item=ir, proxy='p_rep2', **k)
+    S.add(arbusto(.115, 120, 17, .095, .011).mover(7.16, y + .16, .16), 'hoja', item=ir, proxy='p_rep3', **k)
+    # --- sobre el mesón
+    ij = S.item('panera', 'Panera y molino', 'Panera de madera clara, sal y pimienta.', 'cocina')
+    S.add(bloque(6.60, 6.98, YM + .002, YM + .19, .10, .34, .05, 5, .002, .002).color('#ece5d8'), 'plastico', item=ij, dens=.7, **k)
+    S.add(caja(6.595, 6.985, YM + .19, YM + .206, .095, .345, b=.004, veta='x'), 'roble', item=ij, dens=.7, **k)
+    S.proxy('p_mol', (7.12, YM + .10, .20), .05)
+    S.add(unir(*[torno([(0, 0), (.026, 0), (.027, .01), (.019, .05), (.022, .10), (.026, .13), (.018, .145), (.022, .165), (.012, .185), (0, .188)], 22, quiebre=50).color(c).mover(7.10 + .075 * i, YM, .20) for i, c in enumerate(('#3a2a20', '#d9b98a'))]), 'mate', item=ij, proxy='p_mol', **k)
+
+
+def d_electro(S, M, nd, r, cfg):
+    y = r[2] + .002
+    S.add(M.poner(unir(bloque(.08, .34, y, y + .16, -.42, -.10, .03).color('#c9cdd0'), torno([(0, 0), (.09, 0), (.10, .02), (.095, .14), (0, .15)], 28, quiebre=40).color('#7d2f2a').mover(.50, y, -.25), torno([(0, 0), (.055, 0), (.06, .17), (0, .175)], 22, quiebre=40).color('#2c2c2e').mover(.68, y, -.25))), 'mate', nodo=nd, hab='cocina', cfg=cfg, dens=.35)
+
+
+def d_moldes(S, M, nd, r, cfg):
+    y = r[2]
+    S.add(M.poner(unir(*[caja(.05 + .01 * i, .36 - .01 * i, y + .02 * i, y + .018 + .02 * i, -.42 + .01 * i, -.10 - .01 * i, b=.004) for i in range(4)], *[torno([(0, 0), (.11 - .012 * i, 0), (.118 - .012 * i, .05), (.112 - .012 * i, .05), (.104 - .012 * i, .006), (0, .004)], 26, quiebre=40).mover(.57, y + .012 * i, -.25) for i in range(3)])), 'acero_mate', nodo=nd, hab='cocina', cfg=cfg, dens=.35)
+
+
+def d_reposteria(S, M, nd, r, cfg):
+    y = r[2]
+    S.add(M.poner(unir(cil([.10, y + .026, -.40], [.10, y + .026, -.10], .025, 16).color('#c69f6c'), caja(.18, .42, y, y + .02, -.40, -.12, b=.004).color('#efe9dc'), *[torno([(0, 0), (.02 + .008 * i, 0), (.024 + .008 * i, .025), (.02 + .008 * i, .025), (0, .004)], 16, quiebre=40).color('#c9b48c').mover(.50 + .085 * i, y, -.16) for i in range(3)], toalla(.22, .2, 3, .02, ('#e8e2d6', '#a9b7bd', '#d9c3a5')).mover(.62, y, -.34))), 'mate', nodo=nd, hab='cocina', cfg=cfg, dens=.35)
+
+
+# ------------------------------------------------------------------ despensa alta junto a la nevera
+def despensa(S):
+    k = dict(hab='cocina')
+    it = S.item('despensa', 'Despensa alta', 'Blanca, de piso a cielo raso: mercado arriba y la comida de las mascotas abajo.', 'cocina')
+    M = Marco('O', (9.795, 0, 3.045))
+    w, H, d, t = .615, 2.60, .60, .018
+    S.add(M.poner(unir(caja(0, t, 0, H, -d, 0, b=.002, sin='-z -y +y'), caja(w - t, w, 0, H, -d, 0, b=.002, sin='-z -y +y'), caja(t, w - t, 0, .08, -.06, -.04, b=0, sin='-y -z'), caja(t, w - t, 1.00, 1.02, -d + .01, 0, b=.0015, sin='-x +x -z'))), 'laca', item=it, dens=.75, **k)
+    a = Marco('O', M.p(t, .08, 0))
+    ww = w - 2 * t
+    cuerpo(S, a, ww, .92, d - .05, it, 'cocina', t=.004, entre=(.50,), frente=False)
+    hoja_mueble(S, a, 'despensa_1', 'Comida de las mascotas', 0, ww, 0, .915, 'izq', it, 'cocina', 'cocina', w0=-.02, pom=(ww - .035, .80), pom_malla=tirador(.14, True, .0045, .02), pom_mat='laton')
+    S.proxy('p_dp0', a.p(.28, .22, -.25), .13, cfg=1)
+    S.proxy('p_dp1', a.p(.28, .68, -.25), .13, cfg=1)
+    S.add(a.poner(unir(bloque(.05, .29, .008, .42, -.36, -.10, .035).color('#c25b2a'), caja(.09, .25, .12, .30, -.101, -.096, b=0, sin='-z').color('#f1e8d4'), bloque(.32, .53, .008, .33, -.34, -.10, .03).color('#2f6f8f'), caja(.355, .495, .09, .23, -.101, -.096, b=0, sin='-z').color('#f1e8d4'))), 'mate', cfg=1, proxy='p_dp0', item=it, **k)
+    S.add(a.poner(unir(*[lata(.040, .055, c).mover(.08 + .09 * i, .512 + .056 * j, -.14) for i, c in enumerate(('#c9a13a', '#7d2f2a', '#3b5563', '#c9a13a', '#8a9a86')) for j in range(2)], toalla(.22, .2, 3, .03, ('#d9cdb8', '#8b97a3', '#d9cdb8')).mover(.16, .512, -.36), torno([(0, 0), (.05, 0), (.05, .12), (.045, .13), (0, .13)], 22, quiebre=40).color('#efe9dc').mover(.40, .512, -.36))), 'mate', cfg=1, proxy='p_dp1', item=it, **k)
+    a = Marco('O', M.p(t, 1.022, 0))
+    hh = H - 1.022 - .004
+    cuerpo(S, a, ww, hh, d - .05, it, 'cocina', t=.004, entre=(.38, .76, 1.14), frente=False)
+    hoja_mueble(S, a, 'despensa_2', 'Despensa', 0, ww, 0, hh, 'izq', it, 'cocina', 'cocina', w0=-.02, pom=(ww - .035, .16), pom_malla=tirador(.14, True, .0045, .02), pom_mat='laton')
+    rs = np.random.RandomState(12)
+    for j in range(4):
+        y = .005 + (.38 * j + (.007 if j else 0))
+        S.proxy(f'p_dq{j}', a.p(.28, y + .14, -.24), .12, cfg=1)
+        ms, vs = [], []
+        x = .07
+        while x < ww - .07:
+            c = PALETA[rs.randint(len(PALETA))]
+            if j % 2 == 0:
+                ms.append(paquete(.10, rs.uniform(.18, .28), .07, c, PALETA[rs.randint(len(PALETA))]).mover(x, y, -.14))
+                x += .115
+            else:
+                v, s = frasco(.043, rs.uniform(.14, .22), .8, ['#e9d9a8', '#5b3a22', '#f2ede0', '#b4652d', '#7d8a4a'][rs.randint(5)], '#c98d4e')
+                vs.append(v.mover(x, y, -.12))
+                ms.append(s.mover(x, y, -.12))
+                x += .105
+        S.add(a.poner(unir(ms)), 'mate', cfg=1, proxy=f'p_dq{j}', item=it, **k)
+        if vs:
+            S.add(a.poner(unir(vs)), 'vidrio_obj', cfg=1, proxy='nulo', ocluye=False, item=it, **k)
 
 
 def d_ollas2(S, M, nd, r, cfg):

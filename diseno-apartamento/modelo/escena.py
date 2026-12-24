@@ -1,11 +1,12 @@
 """Contenedor de la escena: piezas, partes móviles, luces y muros por celdas."""
+from contextlib import contextmanager
 import numpy as np
 from shapely.geometry import Polygon, box as shbox
 from shapely.ops import unary_union
 import mapbox_earcut as ec
 from geo import *
 
-ALTO = 2.60
+ALTO = 3.00
 
 
 class Escena:
@@ -17,19 +18,39 @@ class Escena:
         self.items = {}
         self.choques = []
         self.rs = np.random.RandomState(7)
+        self.R, self.o = np.eye(3), np.zeros(3)   # traslado del grupo que se está dibujando
+
+    @contextmanager
+    def en(self, dx=0, dy=0, dz=0, ang=0, piv=(0, 0, 0)):
+        """Todo lo que se dibuje adentro se gira ang grados alrededor de piv y se corre (dx, dy, dz)."""
+        antes = self.R, self.o
+        r = rot('y', ang)
+        p = np.asarray(piv, float)
+        o = p - r @ p + np.array([dx, dy, dz], float)
+        self.R, self.o = antes[0] @ r, antes[0] @ o + antes[1]
+        try:
+            yield self
+        finally:
+            self.R, self.o = antes
+
+    def pt(self, p):
+        return [float(t) for t in self.R @ np.asarray(p, float) + self.o]
+
+    def vc(self, d):
+        return [float(t) for t in self.R @ np.asarray(d, float)]
 
     # ---- partes móviles
     def giro(self, id, nombre, piv, eje, ang, hab, cfg=1, ini=0.0, quitar=False):
         """Puerta o tapa que gira. ang en grados al abrir por completo."""
         assert id not in self.nodos, id
-        self.nodos[id] = dict(id=id, tipo='giro', nombre=nombre, piv=[float(t) for t in piv], eje=[float(t) for t in eje],
+        self.nodos[id] = dict(id=id, tipo='giro', nombre=nombre, piv=self.pt(piv), eje=self.vc(eje),
                               ang=float(ang), hab=hab, cfg=cfg, ini=ini, quitar=quitar)
         return id
 
     def desliza(self, id, nombre, dist, hab, cfg=1, ini=0.0, quitar=False):
         """Cajón o panel corredizo. dist = desplazamiento al abrir por completo."""
         assert id not in self.nodos, id
-        self.nodos[id] = dict(id=id, tipo='desliza', nombre=nombre, dist=[float(t) for t in dist], hab=hab, cfg=cfg,
+        self.nodos[id] = dict(id=id, tipo='desliza', nombre=nombre, dist=self.vc(dist), hab=hab, cfg=cfg,
                               ini=ini, quitar=quitar)
         return id
 
@@ -57,20 +78,27 @@ class Escena:
         return M
 
     # ---- piezas
-    def add(self, m, mat, nodo=None, hab='sala', cfg=0, dens=1.0, item=None, proxy=None, ocluye=True, uvo=None, zona=None):
-        """cfg=0: iluminación calculada con todo cerrado; cfg>0: con las partes de esa configuración abiertas."""
+    def add(self, m, mat, nodo=None, hab='sala', cfg=0, dens=1.0, item=None, proxy=None, ocluye=True, uvo=None, zona=None, lm_de=None, lmid=None, uv2=None):
+        """cfg=0: iluminación calculada con todo cerrado; cfg>0: con las partes de esa configuración abiertas.
+        lm_de: toma la luz del plano con ese lmid (relieves finos). uv2: reparto propio en el mapa de luz, en metros."""
         if m is None or len(m.f) == 0:
             return
         if uvo is None:
             uvo = self.rs.rand(2) * 3.0
-        m = m.copia()
+        m = m.copia().matriz(self.R, self.o)
         m.uv = m.uv + np.asarray(uvo)
         self.piezas.append(dict(m=m, mat=mat, nodo=nodo, hab=hab, cfg=cfg, dens=dens, item=item, proxy=proxy,
-                                ocluye=ocluye, zona=zona))
+                                ocluye=ocluye, zona=zona, lm_de=lm_de, lmid=lmid, uv2=uv2))
+
+    def panel_luz(self, id, mat, p0, du, dv, n, hab, cfg=0, dens=.8, color=None):
+        """Plano que solo existe para calcular la luz: lo usan listones, acolchados y otros relieves finos (lm_de=id)."""
+        m = plano(p0, du, dv, n=n)
+        self.add(m if color is None else m.color(color), mat, hab=hab, cfg=cfg, dens=dens, ocluye=False, zona='solo_luz', lmid=id)
+        return id
 
     def proxy(self, id, c, r, cfg=0, nodo=None, tam=0.5, ry=None):
         """Bola imaginaria que recoge la luz para objetos muy pequeños u hojas."""
-        self.proxies[id] = dict(id=id, c=[float(t) for t in c], r=float(r), ry=float(ry or r), cfg=cfg, nodo=nodo, tam=tam)
+        self.proxies[id] = dict(id=id, c=self.pt(c), r=float(r), ry=float(ry or r), cfg=cfg, nodo=nodo, tam=tam)
         return id
 
     def item(self, id, nombre, desc, hab):
@@ -78,7 +106,14 @@ class Escena:
         return id
 
     def luz(self, grupo, tipo, pos, **k):
-        self.luces.append(dict(grupo=grupo, tipo=tipo, pos=[float(t) for t in pos], **k))
+        """tipo: disco, linea (pos a fin), esfera o rect (pos = esquina, lu y lv = lados). mira = hacia dónde alumbra."""
+        mira = k.pop('mira', (0, 1, 0) if k.pop('arriba', False) else (0, -1, 0))
+        for q in ('lu', 'lv'):
+            if q in k:
+                k[q] = self.vc(k[q])
+        if 'fin' in k:
+            k['fin'] = self.pt(k['fin'])
+        self.luces.append(dict(grupo=grupo, tipo=tipo, pos=self.pt(pos), mira=self.vc(normal(np.asarray(mira, float))), **k))
 
 
 # ------------------------------------------------------------------ muros por celdas

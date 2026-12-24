@@ -15,8 +15,8 @@ import numpy as np
 import xatlas
 from geo import normal
 
-TAM = 2048
-ORILLA = 8                       # separación entre islas, en texeles de 2048
+TAM = 3072
+ORILLA = 8                       # separación entre islas, en texeles
 CACHE = os.environ.get('CACHE_ATLAS', '/tmp/cache_atlas')
 
 
@@ -131,7 +131,7 @@ def octa_inv(p):
 
 
 def sin_mapa(p):
-    return p['mat'].startswith(('vidrio', 'led_')) or p['mat'] in ('espejo', 'pantalla')
+    return p['mat'].startswith(('vidrio', 'led_', 'espejo', 'pantalla'))
 
 
 def repartir(S, tam=TAM, orilla=ORILLA, verbose=True):
@@ -142,8 +142,13 @@ def repartir(S, tam=TAM, orilla=ORILLA, verbose=True):
     pend = []
     for ip, p in enumerate(S.piezas):
         m = p['m']
-        if p['proxy'] or sin_mapa(p):
+        if p['proxy'] or sin_mapa(p) or p['lm_de']:
             sal.append(dict(v=m.v, n=m.n, uv=m.uv, c=m.c, f=m.f, lm=None, isla=None))
+            continue
+        if p['uv2'] is not None:         # reparto dado por la pieza: una sola isla
+            ar3 = np.linalg.norm(np.cross(m.v[m.f[:, 1]] - m.v[m.f[:, 0]], m.v[m.f[:, 2]] - m.v[m.f[:, 0]]), axis=1).sum() / 2
+            sal.append(dict(idx=[np.arange(len(m.v))], f=[m.f], uv2=[np.asarray(p['uv2'], float) * p['dens']], isla=[np.full(len(m.v), len(islas))], nv=len(m.v)))
+            islas.append(dict(p=ip, f=m.f, area=ar3))
             continue
         t, fn, ar = clasificar(m)
         o = dict(idx=[], f=[], uv2=[], isla=[], nv=0)
@@ -164,7 +169,7 @@ def repartir(S, tam=TAM, orilla=ORILLA, verbose=True):
                 e1, e2 = base_plana(n, m.v, m.f[tr])
                 uv2 = np.stack([m.v[u] @ e1, m.v[u] @ e2], 1) * p['dens']
                 base[len(islas)] = (n, u, o['nv'], uv2)
-                islas.append(dict(p=ip, f=inv.reshape(-1, 3) + o['nv'], area=ar[tr].sum()))
+                islas.append(dict(p=ip, f=inv.reshape(-1, 3) + o['nv'], area=ar[tr].sum(), lmid=p['lmid'], base=(e1, e2)))
                 o['idx'].append(u)
                 o['uv2'].append(uv2)
                 o['f'].append(inv.reshape(-1, 3) + o['nv'])
@@ -263,7 +268,7 @@ def _lib():
     return ctypes.CDLL(so), ctypes
 
 
-def empacar(sal, islas, bolas, lims, tam=TAM, orilla=ORILLA, verbose=True):
+def empacar(sal, islas, bolas, lims, S, tam=TAM, orilla=ORILLA, verbose=True):
     """Busca la mayor resolución que cabe y escribe 'lm' (en texeles) en cada pieza y en cada bola."""
     lib, C = _lib()
     n, nb = len(islas), len(bolas)
@@ -308,6 +313,16 @@ def empacar(sal, islas, bolas, lims, tam=TAM, orilla=ORILLA, verbose=True):
         o['lm'][w] = uv + res[k, :2] + .5
     for i, b in enumerate(bolas):
         b['x'], b['y'] = res[n + i, :2]
+    # relieves finos: leen la luz del plano que tienen al frente
+    plano = {q['lmid']: k for k, q in enumerate(islas) if q.get('lmid')}
+    for p, o in zip(S.piezas, sal):
+        if p['lm_de']:
+            k = plano[p['lm_de']]
+            e1, e2 = islas[k]['base']
+            d = S.piezas[islas[k]['p']]['dens']
+            uv = np.clip(np.stack([o['v'] @ e1, o['v'] @ e2], 1) * d, lims[k, 0], lims[k, 1])
+            uv = (uv - lims[k, 0]) * res[k, 2:]
+            o['lm'] = (uv[:, ::-1] if rot[k] else uv) + res[k, :2] + .5
     if verbose:
         print(f'  empaque: {lo:.1f} texeles/m con orilla {orilla} ({time.time() - t0:.1f}s)', flush=True)
     return lo
@@ -318,7 +333,7 @@ def armar(S, verbose=True):
     sal, islas, bolas, lims = repartir(S, verbose=verbose)
     for b in bolas:
         b['lado_px'] = int(np.clip(round(16 * b['tam'] / .5), 8, 24)) if b['id'] != 'nulo' else 4
-    tp = empacar(sal, islas, bolas, lims, verbose=verbose)
+    tp = empacar(sal, islas, bolas, lims, S, verbose=verbose)
     porid = {b['id']: b for b in bolas}
     for p, o in zip(S.piezas, sal):
         if o['lm'] is None:

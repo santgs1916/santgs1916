@@ -7,7 +7,8 @@ import time
 import numpy as np
 from apartamento import construir
 from atlas import armar, TAM, sin_mapa
-from materiales import albedo, GRUPOS, lin
+from materiales import albedo, GRUPOS, MANCHAS, lin
+from escena import ALTO
 import obra
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -50,8 +51,10 @@ def escribir(S, sal, bolas, ruta):
             fl |= 1
         if p['zona'] in ('cielo', 'corredor'):
             fl |= 2
-        if p['proxy'] or sin_mapa(p):
+        if p['proxy'] or sin_mapa(p) or p['lm_de']:
             fl |= 4
+        if p['mat'] == 'velo':
+            fl |= 8
         Tn.append(np.full(k, ids.index(p['nodo']) if p['nodo'] else -1))
         Tf.append(np.full(k, fl)); Tc.append(np.full(k, p['cfg']))
     P, N, L, A, T, Tn, Tf, Tc = (np.concatenate(x) for x in (P, N, L, A, T, Tn, Tf, Tc))
@@ -64,21 +67,22 @@ def escribir(S, sal, bolas, ruta):
             a = c > 0 and (n['cfg'] == c or i in pide[c])
             mats.append(S.pose(i, 1.0 if a else n['ini'])[:3].ravel())
             quita.append(1 if a and n['quitar'] else 0)
-    por = [(-.10, *obra.V1), (-.10, *obra.PC), (-2.045, *obra.V2)]
+    por = [(-.10, *obra.F1), (-2.10, *obra.F2), (-2.10, *obra.F3)]
     soles = [dir_sol(a, e) for e in EL for a in AZ]
-    den = [r for k, rs in obra.CUARTOS.items() if k != 'balcon' for r in rs] + [(-.10, .0, *obra.V1[:2]), (-.10, 0., *obra.PC[:2]), (-2.045, -1.94, *obra.V2[:2]), (6.37, 7.75, 2.2, 4.9)]
-    # la mitad exterior de los vanos cuenta como afuera
-    den = [r for r in den if not (r[0] == -.20 and r[1] == 0.0) and r[0] != -2.15]
+    # adentro: los cuartos y la mitad interior de los ventanales (la otra mitad cuenta como afuera)
+    den = [r for k, rs in obra.CUARTOS.items() if k != 'balcon' for r in rs if r[0] not in (-.20, -2.20)]
+    den += [(-.10, .0, *obra.F1[:2]), (-2.10, -2.00, *obra.F2[:2]), (-2.10, -2.00, *obra.F3[:2]), (10.60, 12.40, 2.3, 6.3)]
+    mancha = sum(1 << GRUPOS.index(g) for g in MANCHAS)
     with open(ruta, 'wb') as f:
-        np.array([len(P), len(T), NCFG, TAM, len(bolas), len(S.luces), len(GRUPOS), len(por), len(soles), len(ids), len(den), 0, 0], np.int32).tofile(f)
+        np.array([len(P), len(T), NCFG, TAM, len(bolas), len(S.luces), len(GRUPOS), len(por), len(soles), len(ids), len(den), int(round(ALTO * 1000)), mancha], np.int32).tofile(f)
         for x, t in ((P, 'f4'), (N, 'f4'), (L, 'f4'), (A, 'f4'), (T, 'i4'), (Tn, 'i4'), (Tf, 'u1'), (Tc, 'u1'), (np.array(mats), 'f4'), (np.array(quita), 'u1')):
             np.ascontiguousarray(x).astype(t).tofile(f)
         for b in bolas:
             np.array([b['x'], b['y'], b['lado_px'], b['cfg'], ids.index(b['nodo']) if b['nodo'] else -1], np.int32).tofile(f)
             np.array([*b['c'], b['r'], b['ry']], np.float32).tofile(f)
         for l in S.luces:
-            np.array([GRUPOS.index(l['grupo']), ['disco', 'linea', 'esfera'].index(l['tipo']), 1 if l.get('arriba') else 0], np.int32).tofile(f)
-            np.array([*l['pos'], *l.get('fin', l['pos']), l.get('r', 0), l['lm'], l.get('haz', 1)], np.float32).tofile(f)
+            np.array([GRUPOS.index(l['grupo']), ['disco', 'linea', 'esfera', 'rect'].index(l['tipo']), 0], np.int32).tofile(f)
+            np.array([*l['pos'], *l.get('lu', l.get('fin', l['pos'])), *l.get('lv', (0, 0, 0)), *l['mira'], l.get('r', 0), l['lm'], l.get('haz', 1)], np.float32).tofile(f)
         np.array(por, np.float32).tofile(f)
         np.array(soles, np.float32).tofile(f)
         np.array(den, np.float32).tofile(f)
