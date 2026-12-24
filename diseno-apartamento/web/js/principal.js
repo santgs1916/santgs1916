@@ -115,7 +115,8 @@ class App {
   ponPaisaje(k) { if (!VISTAS[k]) return; this.ext.pon(k); this.mide(); guarda('paisaje', k); this.pideLuz(); if (this.modo === 'recorrido' && this.aPie && this.cuarto !== 'balcon' && this.ui.ult !== 'ajustes') this.visita('balcon', 1); }
   dia24() { const e = this.luz.e, k = [e.dia, e.tiempo, e.lugar, e.rumbo, this.ext.vista].join(); if (k !== this.k24) { this.k24 = k; this.d24 = this.luz.dia24(); } return this.d24; }
   haciaDonde(az) { return RUMBOS[Math.round(((az % 360) + 360) % 360 / 45) % 8][2]; }
-  horasDirecto() { if (this.luz.e.tiempo === 'nublado') return null; const h0 = this.ext.horizonte; let a = null, b = null; for (let h = 5; h <= 20; h += .1) { const s = this.luz.sol(h); if (s.el < h0 + .5) continue; const w = pesosSol(this.J.AZ, this.J.EL, s.rel, s.el); let d = 0; for (const k of ['sala', 'comedor', 'habitacion']) for (let i = 0; i < 4; i++) d += w.p[i] * this.J.luz[k].directo[w.k[i]]; if (d > .012) { a ??= h; b = h; } } return a === null ? null : [Math.round(a * 4) / 4, Math.round(b * 4) / 4]; }
+  horasDirecto() { const e = this.luz.e, q = [e.dia, e.tiempo, e.lugar, e.rumbo, this.ext.vista].join(); if (q !== this.kDir) { this.kDir = q; this.vDir = this.buscaDirecto(); } return this.vDir; }
+  buscaDirecto() { if (this.luz.e.tiempo === 'nublado') return null; const h0 = this.ext.horizonte; let a = null, b = null; for (let h = 5; h <= 20; h += .1) { const s = this.luz.sol(h); if (s.el < h0 + .5) continue; const w = pesosSol(this.J.AZ, this.J.EL, s.rel, s.el); let d = 0; for (const k of ['sala', 'comedor', 'habitacion']) for (let i = 0; i < 4; i++) d += w.p[i] * this.J.luz[k].directo[w.k[i]]; if (d > .012) { a ??= h; b = h; } } return a === null ? null : [Math.round(a * 4) / 4, Math.round(b * 4) / 4]; }
 
   // ------------------------------------------------------------- maqueta y mapa de luz
   ponMaqueta(k, ya) {
