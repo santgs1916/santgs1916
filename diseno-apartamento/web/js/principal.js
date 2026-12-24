@@ -113,6 +113,8 @@ class App {
   actualizaSitio(ya) { const c = this.cuarto = cuartoEn(this.cam.pos.x, this.cam.pos.z); if (!this.fuera) return; const i = ESPACIOS.findIndex(e => e.id === c); if (i >= 0 && i !== this.esp) { this.esp = i; this.vis = 0; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } else if (ya) this.ui.refresca(); }
 
   // ------------------------------------------------------------- luces y hora
+  // de 0 (día) a 1 (noche): la maqueta pasa de fondo blanco a fondo oscuro
+  get anochece() { const t = entre((5 - this.luz.r.el) / 11, 0, 1); return t * t * (3 - 2 * t); }
   get deNoche() { return this.luz.taller || this.luz.sol().el < 1; }
   gruposAqui() { return LUZ_DE[ESPACIOS[this.esp].id]; }
   corte(g) { const b = CIRCUITO[g]; return !!b && (!this.pz.abierta('brk_' + b) || !this.pz.abierta('brk_principal')); }
@@ -212,7 +214,7 @@ class App {
   }
 
   // ------------------------------------------------------------- cada cuadro
-  aplicaLuz(rapido, soloLuces) { this.porLuz = false; this.lamparas(); this.luz.aplica(rapido, soloLuces); { const r = this.luz.r, m = this.modo === 'maqueta', x = !m ? 0 : this.mq.techo ? this.luz.Ein * .5 : 0; U.uMin.value.set(...[0, 1, 2].map(c => this.luz.taller ? .17 : m && !this.mq.techo ? r.difusa[c] * .30 + luma(r.sol) * .05 : x)); } this.ui.reloj(); if (this.modo === 'luz' && !this.aPie) this.rotula(); const el = this.deNoche; if (el !== this.eraNoche) { this.eraNoche = el; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } }
+  aplicaLuz(rapido, soloLuces) { this.porLuz = false; this.lamparas(); this.luz.aplica(rapido, soloLuces); { const r = this.luz.r, m = this.modo === 'maqueta', x = !m ? 0 : this.mq.techo ? this.luz.Ein * .5 : 0, no = m ? .05 * this.anochece / this.luz.objetivo('sala', true).x : 0; U.uMin.value.set(...[0, 1, 2].map(c => this.luz.taller ? .17 : m && !this.mq.techo ? Math.max(r.difusa[c] * .30 + luma(r.sol) * .05, no * [.86, 1, 1.22][c]) : x)); } this.ui.reloj(); if (this.modo === 'luz' && !this.aPie) this.rotula(); const el = this.deNoche; if (el !== this.eraNoche) { this.eraNoche = el; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } }
   // Resolución en movimiento: la más alta que siga el ritmo de la pantalla (60 cuadros por segundo). En reposo siempre vuelve a completa.
   lleva(real) {
     const q = this.ritmo, fin = NIVELES.length - 1; if (real > .4 || ++q.n <= 0) { q.m = 0; return; } q.m = q.m ? q.m * .88 + real * .12 : real; const T = entre(q.base, .0167, .034), lento = q.m > T * 1.17;
@@ -236,7 +238,8 @@ class App {
     if (this.cam.paso(dt)) mov = true; if (this.mascotas) { try { this.mascotas.paso(dt); } catch (e) { console.error(e); this.mascotas.pon(false); this.mascotas = null; } } this.motor.desp = this.cam.desp; if (this.pz.paso(dt)) mov = true; if (this.quietoT === 0) mov = true; const luzYa = this.porLuz && this.cuadro - (this.cuadroLuz || 0) > 1; const corre = this.jugando || !!this.viajeH; if (luzYa) { this.cuadroLuz = this.cuadro; this.aplicaLuz(corre); this.finLuz = corre; } else if (this.finLuz && !corre) { this.finLuz = false; this.porLuz = true; } if (this.luz.atenua(dt)) { this.aplicaLuz(true, true); this.finAt = true; mov = true; } else if (this.finAt) { this.finAt = false; this.aplicaLuz(false, true); mov = true; } if (this.porLuz || luzYa) mov = true;   // el cielo y la luz se recalculan a lo sumo en uno de cada dos cuadros
     if (this.aPie && (mov || !this.cuarto)) this.actualizaSitio(); const pl = this.motor.pFin.uniforms.uPlano.value > .5, ab = !this.aPie, u = this.motor.pFin.uniforms;
     if (!pl && this.luz.adapta(dt, this.cuarto || 'sala', ab, this.ya)) this.motor.n = 0; this.ya = false;   // el ojo que se acostumbra a la luz no cuenta como movimiento
-    const g = pl ? 1 : 1.9 / this.luz.expo; if (Math.abs(this.pz.gan.value / g - 1) > .02) this.pz.gan.value = g; u.uVin.value = ab ? 0 : .22; if (!this.ext.fuera) { const e = pl ? .96 : 9 / this.luz.expo, q = u.uGan.value; if (this.luz.taller) this.ext.uEst.value.set(.0029, .0036, .0047); else this.ext.uEst.value.set(pl ? e : e / q.x, pl ? e : e / q.y, pl ? e : e / q.z); }
+    const g = pl ? 1 : 1.9 / this.luz.expo; if (Math.abs(this.pz.gan.value / g - 1) > .02) this.pz.gan.value = g; u.uVin.value = ab ? 0 : .22; u.uBrillo.value = this.ext.fuera || this.luz.taller ? .055 : .005;   // con fondo blanco, el resplandor velaría la maqueta
+    if (!this.ext.fuera) { const e = pl ? .96 : 9 / this.luz.expo, q = u.uGan.value; if (this.luz.taller) this.ext.uEst.value.set(.0029, .0036, .0047); else { const n = pl ? 0 : this.anochece; this.ext.uEst.value.set(...[q.x, q.y, q.z].map((v, i) => pl ? e : e / v * [.0032, .0040, .0052][i] ** n)); } }
     const redes = this.inst.paso(dt);
     this.ext.paso(dt); if (this.ext.pintaCielo()) this.cieloNuevo = true; const tele = this.teles.paso(dt, this.motor.ambiente || .1);
     this.quietoT += dt; if (mov) this.quietoT = Math.min(this.quietoT, .001);

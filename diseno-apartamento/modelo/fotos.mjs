@@ -1,29 +1,27 @@
-// Saca las imágenes fijas de la página (portada, plano, miniaturas y galería) con el mismo visor.
-// uso: node modelo/fotos.mjs [parte] [de cuántas]   (necesita Playwright; «parte» permite repartir el trabajo)
+// Saca las imágenes fijas con el mismo visor: portada, plano y miniaturas (web/img) y las fotos del LEAME (fotos/).
+// uso: node modelo/fotos.mjs [parte] [de cuántas] [solo estos nombres, separados por comas]   (necesita Playwright; «parte» reparte el trabajo)
 import { createRequire } from 'module'; import { spawn } from 'child_process'; import { fileURLToPath } from 'url'; import path from 'path'; import fs from 'fs';
-const require = createRequire(import.meta.url), { chromium } = require('playwright');
-const web = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web'), img = path.join(web, 'img'); fs.mkdirSync(img, { recursive: true });
-const VISTAS = { sala: 0, comedor: 0, cocina: 0, estudio: 0, entrada: 0, habitacion: 0, bano: 0, ropas: 0, balcon: 0 };
-const T = [['portada', 1600, 960, 'sala', 0], ['plano', 632, 704], ...Object.entries(VISTAS).map(([k, v]) => [k, 1200, 750, k, v])], [, , parte = 0, partes = 1] = process.argv;
+const require = createRequire(import.meta.url), { chromium } = require('playwright'), raiz = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), web = path.join(raiz, 'web'), [, , parte = 0, partes = 1, solo] = process.argv;
+const cuarto = (id, v = 0, h, mas = '') => `${h ? `A.ponHora(${h});` : ''} A.visita('${id}', ${v}); ${mas}`, noche = "A.momento('noche')", retrato = (id, sitio, ...n) => `A.ponHora(15); retrato('${id}', ${sitio}, ${n});`, paso = (s, i, mas = '') => `A.ponModo('instalaciones', { sis: '${s}', ya: true }); A.ponPaso(${i}, true, true); A.ui.panel(false); ${mas}`;
+// [archivo, ancho, alto, qué mostrar, calidad]
+const T = [
+  ['img/portada', 1600, 900, cuarto('sala'), 'alta'], ['img/plano', 632, 710, "A.ponHora(15.5); A.ponModo('maqueta', { ya: true }); A.ui.panel(false); A.mq.nombres = false; A.rotula(); planta();"],
+  ...[['sala'], ['comedor'], ['cocina', 0, 15], ['estudio', 0, 15], ['entrada', 0, 16], ['habitacion'], ['bano', 0, 16.5], ['pasillo', 0, 16], ['social', 0, 16, "A.ponEscena('todo');"], ['ropas', 0, 16, "A.ponEscena('todo');"], ['balcon']].map(([k, ...q]) => ['img/' + k, 1120, 700, cuarto(k, ...q)]),   // cada una deja también su miniatura «m-»
+  ['img/m-bulldog', 216, 216, retrato('bulldog', '[1.36, 6.62, -.12]', 1.02, .34, .36, .235, 37)], ['img/m-bengali', 216, 216, retrato('bengali', "'chaise'", .90, .34, .28, .23, 33)],
+  ['fotos/atardecer', 1200, 750, cuarto('sala', 0, 19.45)], ['fotos/noche', 1200, 750, cuarto('sala', 0, noche)], ['fotos/habitacion', 1200, 750, cuarto('habitacion', 0, noche)], ['fotos/cocina', 1200, 750, cuarto('cocina', 0, 15)], ['fotos/bano', 1200, 750, cuarto('bano', 0, 16.5)], ['fotos/terraza', 1200, 750, cuarto('balcon', 0, 19.3)],
+  ['fotos/bulldog', 750, 750, retrato('bulldog', '[1.36, 6.62, -.12]', 1.02, .34, .36, .235, 37)], ['fotos/gato', 750, 750, retrato('bengali', "'chaise'", .90, .34, .28, .23, 33)],
+  ['fotos/maqueta', 1200, 750, "A.ponHora(17.5); A.ponModo('maqueta', { ya: true }); A.ponMaqueta('so', true); A.ui.panel(false); A.mq.nombres = false; A.rotula();"], ['fotos/electrico', 1200, 750, paso('electrico', 0)], ['fotos/gas', 1200, 750, paso('gas', 5, "A.simulaFuga(true);")], ['fotos/desague', 1200, 750, paso('desague', 0)],
+].filter(([n]) => !solo || solo.split(',').includes(n.split('/')[1])).filter((_, i) => i % partes === +parte);
+const AYUDA = `window.planta = () => { const o = A.cam.orb, P = A.PLANO; o.t.set(P.x + P.w / 2, 0, P.z + P.h / 2); o.az = 0; o.el = 90; o.d = 60; o.f = 2 * Math.atan(P.h / 2 / 60) * 180 / Math.PI; o.r = .1; A.cam.viaje = null; Object.assign(A.cam, { vw: 1, vh: 1 }); A.motor.centro = [0, 0]; };
+window.retrato = (id, sitio, d, l, h, mira, hf) => { const b = A.mascotas.de(id); A.mascotas.ubica(b, sitio, 'sentado'); const p = b.A.pos, f = [Math.cos(b.A.yaw), -Math.sin(b.A.yaw)], c = A.cam; c.pos.set(p.x + f[0] * d + f[1] * l, p.y + h, p.z + f[1] * d - f[0] * l); c.hf = hf; c.zoom = 1; c.mira(p.x + f[0] * .06, p.y + mira, p.z + f[1] * .06); c.viaje = null; A.quietoT = 0; A.actualizaSitio(); b.pon(null); b.fijo = c.pos.clone(); b.fijo.y -= .04; b.guion = (function* () { yield 999; })(); };`;
 const puerto = 8100 + Math.floor(Math.random() * 1800), srv = spawn('python3', ['-m', 'http.server', String(puerto), '--bind', '127.0.0.1'], { cwd: web, stdio: 'ignore' }); await new Promise(r => setTimeout(r, 400));
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 try {
-  const c = await b.newContext({ viewport: { width: 1200, height: 750 }, deviceScaleFactor: 1, reducedMotion: 'reduce' }), p = await c.newPage(); p.on('pageerror', e => console.log('ERROR', e.message)); await p.route(/fonts\.(googleapis|gstatic)/, r => r.abort());
-  await p.goto(`http://127.0.0.1:${puerto}/index.html?calidad=alta`); await p.waitForFunction('window.apartamento?.listo', null, { timeout: 90000 }); await p.addStyleTag({ content: '#app>*:not(#lienzo){visibility:hidden!important}' });
-  for (const [i, [n, w, h, id, v]] of T.entries()) {
-    if (i % partes !== +parte) continue; await p.setViewportSize({ width: w, height: h });
-    const datos = await p.evaluate(async ([n, id, v, w, h]) => {
-      const A = apartamento, M = A.motor; A.bucle = () => {}; await new Promise(z => setTimeout(z, 250)); M.escala(1); A.ui.panel(false); document.getElementById('abajo').hidden = true; A.ponPuntos(false); M.cal.px = 4e6;
-      if (n === 'plano') { A.modo = 'x'; A.ponModo('maqueta', { ya: true }); A.ui.panel(false); A.mq.nombres = false; }
-      else { A.modo = 'recorrido'; A.cam.modo = 'pie'; A.aspecto(); A.visita(id, v); A.pz.brusco = true; for (let i = 0; i < 6; i++) A.pz.paso(1); }
-      A.mide(); if (n === 'plano') { const o = A.cam.orb; Object.assign(A.cam, { vw: 1, vh: 1 }); M.centro = [0, 0]; o.t.set(1.85, 0, 4.725); o.az = 0; o.el = 90; o.d = 46; o.f = 2 * Math.atan(10.69 / 2 / 46) * 180 / Math.PI; o.r = 0; }
-      A.cam.paso(.016); M.desp = A.cam.desp; if (A.aPie) A.actualizaSitio(); A.aplicaLuz(); const ab = !A.aPie, s = { cocina: 'cocina', habitacion: 'hab', bano: 'bano', balcon: 'balcon' }[A.cuarto] || 'sala'; while (M.atiendeSondas(ab ? 0 : A.J.sondas.indexOf(s)));
-      A.luz.adapta(1, A.cuarto || 'sala', ab, true); M.dibuja(A.cam.cam, A.cam.lejos, false); if (!ab) { await new Promise(z => M.mide(v => { A.luz.medido = v; z(); })); A.luz.adapta(1, A.cuarto, false, true); }
-      if (ab) { const e = 9 / A.luz.expo, q = M.pFin.uniforms.uGan.value; A.ext.uEst.value.set(e / q.x, e / q.y, e / q.z); M.pFin.uniforms.uVin.value = 0; } else M.pFin.uniforms.uVin.value = .22;
-      M.n = 0; for (let i = 0; i < 14; i++) M.dibuja(A.cam.cam, A.cam.lejos, true);
-      const L = document.getElementById('lienzo'), copia = (de, w, h, cal) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); c.getContext('2d').drawImage(de, 0, 0, w, h); return cal ? c.toDataURL('image/jpeg', cal) : c; }, todo = copia(L, L.width, L.height);
-      return [copia(todo, L.width, L.height, .9), id && n === id ? copia(await createImageBitmap(todo, { resizeWidth: 256, resizeHeight: 160, resizeQuality: 'high' }), 256, 160, .86) : null];
-    }, [n, id, v, w, h]);
-    for (const [i, q] of datos.entries()) if (q) fs.writeFileSync(path.join(img, (i ? 'm-' : '') + n + '.jpg'), Buffer.from(q.split(',')[1], 'base64')); console.log(n);
+  for (const [n, width, height, js, cal = 'media'] of T) {
+    const t0 = Date.now(), retr = js.includes('retrato('), c = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: retr || n.includes('gas') ? 'no-preference' : 'reduce' }), p = await c.newPage(); p.on('pageerror', e => console.log('ERROR', n, e.message)); await p.route(/fonts\.(googleapis|gstatic)/, r => r.abort());
+    await p.goto(`http://127.0.0.1:${puerto}/index.html?calidad=${cal}`); await p.waitForFunction('window.apartamento?.listo', null, { timeout: 120000 }); await p.addStyleTag({ content: '#cab,#abajo,#mini,#pista,#panel,#ficha,#globo{display:none!important}' });
+    await p.evaluate(`window.A = apartamento; ${AYUDA} A.motor.cal.acum = 14; A.ponPuntos(false); A.mide(); ${js} null`); await new Promise(r => setTimeout(r, retr ? 4500 : 1500));
+    await p.waitForFunction('!A.cam.viaje && !A.trasCorte && A.quietoT > .3 && A.motor.n >= A.motor.cal.acum && !A.motor.toma && !A.motor.sondaS[A.act].sucia', null, { timeout: retr || n.includes('gas') ? 25000 : 150000 }).catch(() => {});   // con animales o gas la imagen nunca se queda quieta
+    const f = path.join(n.startsWith('img') ? web : raiz, n + '.jpg'); fs.mkdirSync(path.dirname(f), { recursive: true }); await p.screenshot({ path: f, type: 'jpeg', quality: n.includes('m-') ? 88 : 86, timeout: 90000 }); if (width === 1120) { const u = await p.evaluate(async d => { const i = await createImageBitmap(await (await fetch(d)).blob(), { resizeWidth: 256, resizeHeight: 160, resizeQuality: 'high' }), c = Object.assign(document.createElement('canvas'), { width: 256, height: 160 }); c.getContext('2d').drawImage(i, 0, 0); return c.toDataURL('image/jpeg', .88); }, 'data:image/jpeg;base64,' + fs.readFileSync(f).toString('base64')); fs.writeFileSync(path.join(web, 'img', 'm-' + n.slice(4) + '.jpg'), Buffer.from(u.split(',')[1], 'base64')); } console.log(n, Math.round((Date.now() - t0) / 1000) + ' s', Math.round(fs.statSync(f).size / 1024) + ' KB'); await c.close();
   }
 } finally { await b.close(); srv.kill(); }

@@ -487,7 +487,7 @@ def muro():
     return relieve('muro_n', .045 * a, (mm(.6, n),) * 2, 80) + relieve('fachada_n', .30 * np.abs(b), (mm(.7, n),) * 2, 80)
 
 
-# ------------------------------------------------------------------ cuadros, revista, pantalla
+# ------------------------------------------------------------------ cuadros y revista
 def lienzo(w, h, col, k=2):
     return Image.new('RGB', (w * k, h * k), col)
 
@@ -596,24 +596,6 @@ def revista():
     for i in range(7):
         d.rectangle([W * .07, H * (.77 + .028 * i), W * (.90 - .1 * (i % 3)), H * (.781 + .028 * i)], fill='#9fb2c2')
     return guarda('revista', np.asarray(im.resize((w, h), Image.LANCZOS)) / 255, 82)
-
-
-def pantalla():
-    """Imagen del televisor encendido: atardecer sobre montañas."""
-    w, h = 960, 540
-    X, Y = np.meshgrid(np.arange(w) / w, np.arange(h) / h)
-    c = mezcla(hx('#2d4f86'), hx('#f2a56b'), np.clip(Y * 1.75, 0, 1) ** 1.3)
-    c = mezcla(c, hx('#ffe2a8'), np.exp(-(((X - .66) / .16) ** 2 + ((Y - .50) / .13) ** 2)))
-    c = mezcla(c, hx('#fff6dd'), 1 / (1 + np.exp((np.hypot((X - .66) * 16 / 9, Y - .49) - .045) * 260)))
-    nb = ruido(h, w, 2.6, 4, 1, 3)
-    c = mezcla(c, hx('#f8c9a0'), np.clip(nb - .6, 0, 1) * .35 * (Y < .45))
-    for k, (y0, am, col) in enumerate(((.55, .06, '#8a6d8f'), (.63, .08, '#5c4c74'), (.72, .09, '#38345a'), (.83, .07, '#1e2038'))):
-        r = ruido(1, w * 2, 2.6, seed=10 + k)[0, :w]
-        r = np.convolve(np.pad(r, 6, mode='edge'), np.ones(13) / 13, 'valid')
-        m = 1 / (1 + np.exp(-(Y - (y0 - am * .55 * r[None])) * 420))
-        c = mezcla(c, hx(col), m)
-    c = mezcla(c, hx('#f0a878'), np.exp(-((Y - .60) / .035) ** 2) * .28)
-    return guarda('pantalla', c, 84)
 
 
 TODAS = [madera, wengue, caoba, fresno, roble, nogal, teca, granito, marmol, marmol_osc, marmol_muro, marmol_piso, porcelanato, mosaico, travertino, piedra, alfombra, tela, lino, toalla, boucle, cuero, sisal, ratan, felino, muro,

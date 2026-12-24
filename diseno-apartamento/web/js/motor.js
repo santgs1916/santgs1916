@@ -170,7 +170,8 @@ export class Motor {
   cara(i, f) {
     const p = this.J.sondas_geo[i][0], k = U.uSondaK.value, Z = U.uZonas.value, zx = Z.x; U.uSondaK.value = 0; if (this.J.sondas[i] === 'balcon') Z.x = Z.y;   // afuera, el interior se ve tan oscuro como es
     for (const c of [this.camC, this.camCF]) { c.position.set(...p); c.updateMatrixWorld(true); } this.sinPlanos();
-    this.R.setRenderTarget(this.cubo, f); const c = this.camC.children[f]; this.PV.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.recorta(this.PV, this.todo ? null : this.desde(p[0], p[2])); this.pinta(c, this.camCF.children[f], { previa: false }); U.uSondaK.value = k; Z.x = zx;
+    this.R.setRenderTarget(this.cubo, f); const c = this.camC.children[f]; this.PV.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this.recorta(this.PV, this.todo ? null : this.desde(p[0], p[2])); const e = this.exterior && !this.exterior.fuera && U.uArcilla.value < .5 ? this.exterior.uEst.value : null, g = e && [e.x, e.y, e.z]; e?.multiplyScalar(.12);   // en la maqueta el piso no refleja el fondo blanco, sino algo como el cielo
+    this.pinta(c, this.camCF.children[f], { previa: false }); if (g) e.set(...g); U.uSondaK.value = k; Z.x = zx;
   }
   filtra(i) { const R = this.R, s = this.sondaS[i], ac = R.autoClear; R.setRenderTarget(null); R.autoClear = true; s.rt = this.pmrem.fromCubemap(this.cubo.texture, s.rt); R.autoClear = ac; this.mat.sondas[i].uSonda.value = s.rt.texture; this.n = 0; }
   sinPlanos() { for (const r of this.ranuras) { r.T.value = VACIO; r.V.w = 1e6; } U.uPl0T.value = VACIO; U.uPl0K.value.x = 0; }

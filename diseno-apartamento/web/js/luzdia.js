@@ -60,14 +60,14 @@ export class LuzDia {
   }
   // Exposición deseada según el cuarto donde está el observador
   objetivo(cuarto, abierto) {
-    if (this.taller) return { x: 9, g: [1, 1, 1] }; let E, c; if (abierto) { c = this.r.difusa.map((v, i) => v * .72 + this.r.sol[i] * U.uZonas.value.z * .10 + this.tabla.sala.lam[i]); E = luma(c); }
+    if (this.taller) return { x: 9, g: [1, 1, 1] }; let E, c; if (abierto) { c = this.r.difusa.map((v, i) => v * .72 + this.r.sol[i] * U.uZonas.value.z * .40 + this.tabla.sala.lam[i]); E = luma(c); }
     else { const q = this.tabla[cuarto] || this.tabla.sala, af = cuarto === 'balcon', k = af ? this.k : 1; c = q.nat.map((v, i) => (v + (af ? q.dir * this.r.sol[i] / Math.max(1e-4, luma(this.r.sol)) * .6 : 0) + q.lam[i]) * k); E = luma(c) + (cuarto === 'balcon' ? 0 : Math.min(q.dir, luma(q.nat)) * .15); }
     const adap = v => 3.3 / (Math.max(v, .0014) ** .9), base = adap(E); let x = base; if (this.medido > 0) x = Math.max(base / 3.2, Math.min(base * 2.4, base ** .35 * adap(this.medido * 6.0) ** .65));
     // de noche la imagen queda un poco más oscura que de día: así se siente de noche
-    x *= 1 - .26 * this.noche * (abierto ? .3 : 1);
+    x *= 1 - this.noche * (abierto ? -.22 : .26);
     // con el sol en el horizonte se expone para el cielo, no para la sala: por eso los colores salen tan intensos
     const oca = sube(9, 1.5, this.r.el) * sube(-9, -3, this.r.el); this.ocaso = oca; U.uBar.value = .55 * (1 - .9 * Math.max(oca, this.noche)); x *= 1 - (abierto ? 0 : cuarto === 'balcon' ? .55 : .26) * oca;
-    const s = luma(c), nat = cuarto === 'balcon' ? 1 : Math.min(1, luma((this.tabla[cuarto] || this.tabla.sala).nat) / Math.max(1e-5, s)), wb = (.50 - .06 * nat) * (1 - (cuarto === 'balcon' || abierto ? .97 : .46) * sube(14, 3, this.r.el) * sube(-10, -5, this.r.el)); return { x, g: c.map(v => Math.max(.5, Math.min(2.0, (s / Math.max(1e-6, v)) ** wb))) };
+    const s = luma(c), nat = cuarto === 'balcon' ? 1 : Math.min(1, luma((this.tabla[cuarto] || this.tabla.sala).nat) / Math.max(1e-5, s)), azul = sube(1.02, 1.30, c[2] / Math.max(1e-6, c[0])) * sube(-2, 9, this.r.el), wb = (.50 - .06 * nat + .24 * azul) * (1 - (cuarto === 'balcon' || abierto ? .97 : .24) * sube(14, 3, this.r.el) * sube(-10, -5, this.r.el)); return { x, g: c.map(v => Math.max(.5, Math.min(2.0, (s / Math.max(1e-6, v)) ** wb))) };
   }
   // Acerca la exposición al objetivo; devuelve verdadero mientras cambia
   adapta(dt, cuarto, abierto, ya = false) {
