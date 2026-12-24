@@ -444,7 +444,7 @@ def principal():
             n = p['nodo']
             if n and n.startswith('puerta'):
                 a, b = p['m'].v.min(0), p['m'].v.max(0)
-                q = paso.setdefault(n, [9, -9, 9, -9])
+                q = paso.setdefault(n, [99, -99, 99, -99])
                 paso[n] = [min(q[0], a[0]), max(q[1], b[0]), min(q[2], a[2]), max(q[3], b[2])]
         J = dict(
             techo=[r3(c) for c in cub.exterior.coords[:-1]],

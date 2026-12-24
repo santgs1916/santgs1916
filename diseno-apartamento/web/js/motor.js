@@ -239,7 +239,8 @@ export class Motor {
     if (!n) { this.kA = .30 * this.pFin.uniforms.uExpo.value; this.pJunta.uniforms.uInv.value.copy(this.PV).invert(); } const u = this.pGuarda; u.uniforms.uT.value = M.texture; u.uniforms.uK.value = this.kA; u.blendAlpha = 1 / (n + 1); this.corre(u, this.j.A);
   }
   // quieto: la cámara y la casa no se mueven. vivo: la ciudad, las mascotas o los televisores sí
-  dibuja(cam, camF, quieto, vivo, fuerza) {
+  // ciudad: toca volver a dibujar la ciudad (si no, se usa la del cuadro anterior)
+  dibuja(cam, camF, quieto, vivo, fuerza, ciudad = true) {
     const R = this.R, C = this.cal, j = this.j; R.info.reset(); this.mezcla(); this.exterior?.sombra?.(); if (!quieto) { this.n = 0; this.nE = 0; } const afina = !quieto || this.n < C.acum; if (!afina && !vivo && !fuerza) return false; const n = this.n;
     const mira = (jx, jy) => { const ox = this.centro[0] * this.w, oy = (this.centro[1] + this.desp) * this.h; for (const c of [cam, camF]) { if (jx || jy || ox || oy) c.setViewOffset(this.w, this.h, jx + ox, jy + oy, this.w, this.h); else if (c.view) c.clearViewOffset(); } };
     if (afina) {
@@ -248,7 +249,8 @@ export class Motor {
       this.reflejos(cam, camF, n); if (n) U.uPl0K.value.w = 1; this.interior(cam, n); this.n = quieto ? n + 1 : 0;
     }
     const s = this.pJunta.uniforms, si = s.uSi.value; si.x = 0;
-    if (this.afuera && !this.sinCiudad) {   // la ciudad, solo donde el apartamento no la tapa
+    if (this.afuera && !this.sinCiudad && !ciudad && !fuerza && quieto && this.nE > 1) { s.uEx.value = j.E.texture; si.x = 1; }
+    else if (this.afuera && !this.sinCiudad) {   // la ciudad, solo donde el apartamento no la tapa
       const e = this.nE; mira(0, 0); this.exterior?.antes?.(camF); mira(quieto ? halton(e % 16 + 1, 2) - .5 : 0, quieto ? halton(e % 16 + 1, 3) - .5 : 0); const N = j.N; N.resolveDepthBuffer = false; this.pTapa.uniforms.uT.value = j.A.texture; this.pasadas(N, [() => this.lleno(this.pTapa), () => R.render(this.fondo, camF)]);
       const c = this.pCopia; c.uniforms.uT.value = N.texture; c.blendAlpha = quieto ? Math.max(this.mezclaE || .14, 1 / (e + 1)) : 1; this.corre(c, j.E); this.nE = quieto ? e + 1 : 0; s.uEx.value = j.E.texture; si.x = 1;
     }
@@ -272,7 +274,7 @@ export class Motor {
   }
   // Renueva los reflejos de un cuarto, primero el actual. «caras» reparte el trabajo en varios cuadros para que no se sienta
   atiendeSondas(actual, caras = 6, solo = false) {
-    let c = this.toma; const S = this.sondaS; if (c && c.i !== actual && S[actual]?.sucia) { S[c.i].sucia = true; c = null; } if (!c) { const i = S[actual]?.sucia ? actual : solo ? -1 : S.findIndex(s => s.sucia); if (i < 0) return false; S[i].sucia = false; c = this.toma = { i, f: 0 }; }
+    let c = this.toma; const S = this.sondaS; if (c && c.i !== actual && S[actual]?.sucia) { S[c.i].sucia = true; c = null; } if (!c) { const z = S.length - 1, t = S[z].sucia, i = S[actual]?.sucia && !(t && this.ultS === actual) ? actual : solo ? -1 : t ? z : S.findIndex(s => s.sucia); if (i < 0) return false; S[i].sucia = false; this.ultS = i; c = this.toma = { i, f: 0 }; }   // la terraza (la última) se turna con el cuarto actual: se ve desde casi todas partes
     this.exterior?.sombra?.(); this.mezcla(); if (this.sucio.sombra) { this.sombra(); this.sucio.sombra = false; }
     for (let k = 0; k < caras && c.f < 6; k++) this.cara(c.i, c.f++); if (c.f >= 6) { this.filtra(c.i); this.toma = null; } return true;
   }

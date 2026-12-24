@@ -129,9 +129,10 @@ void main(){
   #ifdef PLANO
     // piso: se refleja lo que de verdad hay encima, nítido donde toca y más borroso mientras más lejos
     if (uPl0K.x > 0. && g.y > .99 && uSondaK > 0.) {
-      vec4 q0 = uPl0M * vec4(vP, 1.); vec2 u0 = q0.xy / q0.w; float dv = length(cameraPosition - vP), al = rug * rug, D = max(textureLod(uPl0T, u0, 2.).a - dv, .03); vec3 Rp = reflect(-V, n); Rp.y = max(Rp.y, .02); Rp = normalize(Rp);
+      vec4 q0 = uPl0M * vec4(vP, 1.); vec2 u0 = q0.xy / q0.w; float dv = length(cameraPosition - vP), al = rug * rug, sube = 1.3 / float(textureSize(uPl0T, 0).y); vec3 pa = vP; pa.xz += normalize(cameraPosition.xz - vP.xz) * (.015 + dv * .010); vec4 q1 = uPl0M * vec4(pa, 1.);   // al pie de una pared se mide un poco antes, para no confundirla con lo que queda detrás
+      float D = max(min(textureLod(uPl0T, u0, 2.).a - dv, textureLod(uPl0T, q1.xy / q1.w, 0.).a - length(cameraPosition - pa)), .03); vec3 Rp = reflect(-V, n); Rp.y = max(Rp.y, .02); Rp = normalize(Rp);
       vec3 s = vec3(0.); float ph = azarPix(gl_FragCoord.xy) * uPl0K.w + uJit; vec3 t1 = normalize(cross(Rp, vec3(0., 1., 0.))), t2 = cross(t1, Rp); float lod = clamp(log2(D * al * uPl0K.z / (D + dv) + .6) - uPl0K.w * 1.3, 0., 6.);
-      for (int i = 0; i < 5; i++) { float f = (float(i) + fract(ph * 1.7 + float(i) * .37)) / 5., r = al * 1.25 * sqrt(f / (1.02 - f)), a = 6.2831853 * fract(ph) + float(i) * 2.3999632; vec3 h = vP + normalize(Rp + (t1 * cos(a) + t2 * sin(a)) * min(r, .8)) * D; vec4 q = uPl0M * vec4(h, 1.); vec2 u = clamp(q.xy / q.w, vec2(.002), vec2(.998)); s += textureLod(uPl0T, u, lod).rgb; }
+      for (int i = 0; i < 5; i++) { float f = (float(i) + fract(ph * 1.7 + float(i) * .37)) / 5., r = al * 1.25 * sqrt(f / (1.02 - f)), a = 6.2831853 * fract(ph) + float(i) * 2.3999632; vec3 h = vP + normalize(Rp + (t1 * cos(a) + t2 * sin(a)) * min(r, .8)) * D; vec4 q = uPl0M * vec4(h, 1.); vec2 u = clamp(q.xy / q.w + vec2(0., sube), vec2(.002), vec2(.998)); s += textureLod(uPl0T, u, lod).rgb; }
       Rf = mix(Rf, s / 5., uPl0K.x * smoothstep(0., .05, min(min(u0.x, 1. - u0.x), min(u0.y, 1. - u0.y))));
     }
   #endif

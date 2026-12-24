@@ -14,14 +14,14 @@ const ALTOS = {
   chaise: { q: 'sala', p: [1.30, 5.28], piso: [1.30, 6.18], r: -1.15, t: 'en el sofá', en: ['dormido', 'pan', 'echado'] },
   sofa: { q: 'sala', p: [2.95, 4.74], piso: [2.95, 5.40], r: -1.9, t: 'en el sofá', en: ['pan', 'echado', 'dormido'] },
   sillon: { q: 'sala', p: [4.50, 5.88], piso: [3.86, 5.88], r: 2.6, t: 'en el sillón', en: ['dormido', 'pan'] },
-  torre: { q: 'comedor', p: [.52, 2.79], piso: [1.12, 2.86], r: 1.35, t: 'en su rascador', en: ['pan', 'echado'] },
-  mirador: { q: 'comedor', p: [.34, 2.72], piso: [1.12, 2.86], por: [.52, 2.80], r: .5, t: 'en el mirador de su rascador', en: ['dormido', 'sentado', 'dormido'] },
-  cama: { q: 'habitacion', p: [.62, 10.92], piso: [1.48, 10.92], r: 1.9, t: 'en la cama', en: ['dormido', 'pan', 'echado'] },
+  torre: { q: 'comedor', y: .63, p: [.52, 2.79], piso: [1.12, 2.86], r: 1.35, t: 'en su rascador', en: ['pan', 'echado'] },
+  mirador: { q: 'comedor', y: 1.24, p: [.34, 2.72], piso: [1.12, 2.86], por: [.52, 2.80], r: .5, t: 'en el mirador de su rascador', en: ['dormido', 'sentado', 'dormido'] },
+  cama: { q: 'habitacion', y: .62, p: [.62, 10.92], piso: [1.48, 10.92], r: 1.9, t: 'en la cama', en: ['dormido', 'pan', 'echado'] },
   banca: { q: 'habitacion', p: [-.10, 9.97], piso: [-.10, 9.42], r: .15, t: 'en la banca de la cama', en: ['pan', 'echado'] },
   poltrona: { q: 'habitacion', p: [-1.24, 9.30], piso: [-.55, 9.36], r: -.6, t: 'en la poltrona', en: ['dormido', 'pan'] },
   zapatero: { q: 'entrada', p: [10.17, 5.72], piso: [9.62, 5.72], r: 1.75, t: 'en la banca de la entrada', en: ['pan', 'echado'] },
 };
-const CAMA_PERRO = { p: [.50, 6.62], entra: [1.14, 6.66], r: .12 }, TAPA = [[4.70, 5.66, 0, .40], [1.33, 1.43, 6.75, 6.85], [1.0, 1.26, 6.38, 6.62], [.92, 1.04, 2.48, 2.70]];
+const CAMA_PERRO = { p: [.47, 6.64], entra: [1.14, 6.66], r: .42 }, TAPA = [[4.70, 5.66, 0, .40], [1.33, 1.43, 6.75, 6.85], [1.0, 1.26, 6.38, 6.62], [.92, 1.04, 2.48, 2.70]];
 const VENTANA = { sala: [[.42, 5.55], [.42, 3.95], [.42, 1.45]], comedor: [[.42, 1.45], [.42, 3.95]], habitacion: [[-1.62, 10.9]] };
 // bolas para tapar la luz a su alrededor y para saber si se hizo clic encima: [hueso, punto en reposo, radio]
 const BOLAS = {
@@ -40,17 +40,17 @@ class Bicho {
   tic(dt) { this.t += dt; if (this.vuelo) return; for (let i = 0; i < 4; i++) { if (this.hasta) { if (!this.hasta(dt)) return; this.hasta = null; } if (!this.guion) { this.M.decide(this); return; } const r = this.guion.next(); if (r.done) { this.guion = null; continue; } const v = r.value; if (typeof v === 'number') { let s = v; this.hasta = d => (s -= d) <= 0; } else this.hasta = v; } }
   postura(k, r) { this.A.ponte(k, r); }
   // se para; si estaba en un mueble, primero baja
-  *levanta() { const n = this.A.nombre; if (n !== 'parado') { this.postura('parado', n === 'dormido' ? 3.2 : 5); yield n === 'dormido' ? .8 : .42; } if (this.alto) { const s = ALTOS[this.alto]; if (s.por) yield* this.brinca(...s.por); yield* this.brinca(...s.piso); this.alto = null; } }
+  *levanta() { const n = this.A.nombre, d = n === 'dormido' || n === 'piso'; if (n !== 'parado') { this.postura('parado', d ? 3.2 : 5); yield d ? .8 : .42; } if (this.alto) { const s = ALTOS[this.alto]; if (s.por) yield* this.brinca(...s.por, 'torre'); yield* this.brinca(...s.piso, null); } }
   *gira(y) { this.meta = y; yield () => this.meta === null; }
   *va(x, z, o = {}) {
     yield* this.levanta(); let C = this.M.camino(this, [x, z]); if (!C) return false; if (o.luego) C = C.concat(o.luego); const S = [0]; for (let i = 1; i < C.length; i++) S.push(S[i - 1] + Math.hypot(C[i][0] - C[i - 1][0], C[i][1] - C[i - 1][1]));
     if (o.antes && S[S.length - 1] > o.antes) this.M.adelanta(this, C, S, o.antes); if (S[S.length - 1] > .05) { this.ruta = { C, S, L: S[S.length - 1], s: this.s0 || 0, v: o.v || 1, t: 0 }; this.s0 = 0; yield () => !this.ruta; } if (o.r !== undefined && o.r !== null) yield* this.gira(o.r); return true;
   }
-  *brinca(x, z) {
-    const p = this.A.pos, y = this.M.altura(x, z, this.A.pos.y + .75), dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), dy = y - p.y; if (d > .12) yield* this.gira(rumbo(dx, dz)); this.A.mira = new V3(x, y + .1, z); this.postura('agacha', 9); yield .34; this.postura('salto', 13);
+  *brinca(x, z, k) {
+    const p = this.A.pos, y = this.M.altura(x, z, this.A.pos.y + .75), dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), dy = y - p.y; if (d > .12) yield* this.gira(rumbo(dx, dz)); this.A.mira = new V3(x, y + .1, z); this.postura('agacha', 9); yield .34; this.postura('salto', 13); this.alto = k;
     this.vuelo = { a: p.clone(), b: new V3(x, y, z), t: 0, T: .30 + .16 * d + .14 * Math.abs(dy), h: dy > 0 ? dy * .32 + .07 : .07 }; yield .01; this.postura('agacha', 13); yield .15; this.postura('parado', 6); yield .22;
   }
-  *sube(k) { if (this.alto === k) { yield* this.quieto(); return true; } const s = ALTOS[k]; if (!(yield* this.va(...s.piso))) return false; if (s.por) yield* this.brinca(...s.por); yield* this.brinca(...s.p); this.alto = k; yield* this.gira(s.r); return true; }
+  *sube(k) { if (this.alto === k) { yield* this.quieto(); return true; } const s = ALTOS[k]; if (!(yield* this.va(...s.piso))) return false; if (s.por) yield* this.brinca(...s.por, 'torre'); yield* this.brinca(...s.p, k); yield* this.gira(s.r); return true; }
   *quieto() { if (this.A.nombre !== 'parado') { this.postura('parado', 4); yield .5; } }
 
   // ------------------------------------------------------------- cuerpo
@@ -71,7 +71,7 @@ class Bicho {
   // hacia dónde mira: a la visita, al otro animal o por ahí
   atiende(dt) {
     const A = this.A; if (this.fijo) { A.mira = this.fijo; return; } if (this.ruta || this.vuelo) { A.mira = null; return; } this.ta = (this.ta || 0) - dt; const c = this.M.cam.cam.position, d = c.distanceTo(A.pos), cerca = d < 6 && this.veYa;
-    if (this.ta <= 0) { const r = Math.random(), k = this.perro ? .74 : .5; this.ta = entre(2.2, 5.5); this.que = cerca && r < k * this.atento ? 'visita' : r < .86 ? 'lejos' : 'otro'; if (this.perro && this.que === 'visita' && Math.random() < .34 && !A.ladeo && A.nombre !== 'dormido') { A.ladeo = elige([-1, 1]) * entre(.22, .34); this.tl = entre(1.1, 2.2); } this.al = new V3(A.pos.x + Math.cos(A.yaw + entre(-.9, .9)) * 2.5, entre(.05, .9), A.pos.z - Math.sin(A.yaw + entre(-.9, .9)) * 2.5); }
+    if (this.ta <= 0) { const r = Math.random(), k = this.perro ? .74 : .5; this.ta = entre(2.2, 5.5); this.que = cerca && r < k * this.atento ? 'visita' : r < .86 ? 'lejos' : 'otro'; if (this.perro && this.que === 'visita' && Math.random() < .34 && !A.ladeo && A.v[29] < .5) { A.ladeo = elige([-1, 1]) * entre(.22, .34); this.tl = entre(1.1, 2.2); } this.al = new V3(A.pos.x + Math.cos(A.yaw + entre(-.9, .9)) * 2.5, entre(.05, .9), A.pos.z - Math.sin(A.yaw + entre(-.9, .9)) * 2.5); }
     if (this.tl > 0 && (this.tl -= dt) <= 0) A.ladeo = 0; A.mira = this.que === 'visita' && cerca ? c : this.que === 'otro' ? this.M.otro(this).B[5].w : this.al;
   }
   bolas() { const A = this.A; for (const b of this.B) { const j = b.k * 12, m = A.m, { x, y, z } = b.p; b.w.set(m[j] * x + m[j + 1] * y + m[j + 2] * z + m[j + 3], m[j + 4] * x + m[j + 5] * y + m[j + 6] * z + m[j + 7], m[j + 8] * x + m[j + 9] * y + m[j + 10] * z + m[j + 11]); } }
@@ -87,8 +87,8 @@ export class Mascotas {
   de(id) { return this.L.find(b => b.id === id); }
 
   // ------------------------------------------------------------- el espacio
-  baja(x, y, z) { return this.pz.rayo(new V3(x, y, z), ABAJO, { lejos: 1.4 }); }
-  altura(x, z, y) { const r = this.baja(x, y, z); return r ? r.x.y : 0; }
+  baja(x, y, z, lejos = 1.4) { return this.pz.rayo(new V3(x, y, z), ABAJO, { lejos }); }
+  altura(x, z, y) { const r = this.baja(x, y, z, y + .1); return r ? r.x.y : 0; }
   // celdas libres ahora: descuenta puertas cerradas, al otro animal y a la persona
   libres(b) {
     const n = this.nav.nav, ok = n.ok = this.n.ok.slice(), tapa = (x0, x1, z0, z1, r) => { for (let j = Math.max(0, Math.floor((z0 - n.z0) / n.paso)); j <= Math.min(n.h - 1, Math.floor((z1 - n.z0) / n.paso)); j++) for (let i = Math.max(0, Math.floor((x0 - n.x0) / n.paso)); i <= Math.min(n.w - 1, Math.floor((x1 - n.x0) / n.paso)); i++) if (!r || Math.hypot(n.x0 + (i + .5) * n.paso - r[0], n.z0 + (j + .5) * n.paso - r[1]) < r[2]) ok[j * n.w + i] = 0; };
@@ -111,7 +111,7 @@ export class Mascotas {
   // ------------------------------------------------------------- qué hacen
   *acompana(b, rapido) {
     const A = b.A, c = this.cam.pos; let p = this.puesto(b) || (yield .8, this.puesto(b)); if (!p) { yield* this.descansa(b); return; } const q = cuartoEn(p[0], p[1]); b.dice = `Va contigo hacia ${LUGAR[q]}`; if (!(yield* b.va(p[0], p[1], { v: rapido ? 1.5 : 1, antes: 3.6 }))) { yield* this.descansa(b); return; }
-    yield* b.gira(rumbo(c.x - A.pos.x, c.z - A.pos.z) + entre(-.35, .35)); b.dice = `Te acompaña en ${LUGAR[b.cuarto]}`; b.atento = 1.25; b.postura('sentado', 4.2); if (b.perro) { A.alegre = .9; A.jadea = .85; yield entre(4, 7); A.alegre = .25; yield entre(3, 6); A.jadea = 0; A.alegre = 0; yield entre(3, 8); b.postura('echado', 2.6); yield entre(12, 26); if (Math.random() < .5 || this.noche) { b.postura('dormido', 1.6); b.dice = `Duerme en ${LUGAR[b.cuarto]}`; yield entre(18, 40); } }
+    yield* b.gira(rumbo(c.x - A.pos.x, c.z - A.pos.z) + entre(-.35, .35)); b.dice = `Te acompaña en ${LUGAR[b.cuarto]}`; b.atento = 1.25; b.postura('sentado', 4.2); if (b.perro) { A.alegre = .9; A.jadea = .85; yield entre(4, 7); A.alegre = .25; yield entre(3, 6); A.jadea = 0; A.alegre = 0; yield entre(3, 8); b.postura('echado', 2.6); yield entre(12, 26); if (Math.random() < .5 || this.noche) { b.postura('piso', 1.6); b.dice = `Duerme en ${LUGAR[b.cuarto]}`; yield entre(18, 40); } }
     else { A.alegre = .25; yield entre(5, 9); if (Math.random() < .55) yield* this.asea(b); b.postura(elige(['pan', 'echado']), 2.4); yield entre(14, 28); }
   }
   *asea(b) { b.fijo = null; b.atento = 0; b.dice = 'Se está bañando'; b.postura('asea', 3.6); yield .9; b.A.lame = 1; yield entre(5, 9); b.A.lame = 0; yield .3; b.postura('sentado', 3.6); b.atento = 1; yield entre(1.5, 3); }
@@ -148,7 +148,7 @@ export class Mascotas {
   alista(q) { const g = this.gato; if (!g || !this.muestra || g.quiere === 'aqui' || g.cuarto === q || g.veYa || Math.random() > .72) return; const k = Object.keys(ALTOS).filter(a => ALTOS[a].q === q && a !== g.ultimo); if (!k.length) return; const a = elige(k); if (this.seVe({ x: ALTOS[a].p[0], y: .4, z: ALTOS[a].p[1] })) return; this.ubica(g, a); }
   // lo pone de una vez en un lugar, sin caminata
   ubica(b, k, pose) {
-    const s = ALTOS[k], A = b.A; b.pon(null); b.vuelo = null; b.guion = null; if (s) { b.alto = k; A.pos.set(s.p[0], this.altura(...s.p, 1.9), s.p[1]); A.yaw = s.r; pose ||= elige(s.en); b.dice = `${pose === 'dormido' ? 'Duerme' : 'Está'} ${s.t}`; b.ultimo = k; } else { b.alto = null; A.pos.set(k[0], this.altura(k[0], k[1], .24), k[1]); A.yaw = k[2] ?? 0; pose ||= 'sentado'; b.dice = `Está en ${LUGAR[b.cuarto]}`; } b.piso = A.pos.y; A.rapidez = A.vira = 0; A.salta(pose); b.nuevo = true; b.tp = 9; b.C.sonda = -1; const me = this; b.guion = (function* () { yield entre(14, 30); if (pose === 'dormido') { yield entre(10, 30); b.postura('pan', 1.6); yield 5; } })();
+    const s = ALTOS[k], A = b.A; b.pon(null); b.vuelo = null; b.guion = null; if (s) { b.alto = k; A.pos.set(s.p[0], this.altura(...s.p, (s.y || .5) + .3), s.p[1]); A.yaw = s.r; pose ||= elige(s.en); b.dice = `${pose === 'dormido' ? 'Duerme' : 'Está'} ${s.t}`; b.ultimo = k; } else { b.alto = null; A.pos.set(k[0], this.altura(k[0], k[1], .24), k[1]); A.yaw = k[2] ?? 0; pose ||= 'sentado'; b.dice = `Está en ${LUGAR[b.cuarto]}`; } b.piso = A.pos.y; A.rapidez = A.vira = 0; A.salta(pose); b.nuevo = true; b.tp = 9; b.C.sonda = -1; const me = this; b.guion = (function* () { yield entre(14, 30); if (pose === 'dormido') { yield entre(10, 30); b.postura('pan', 1.6); yield 5; } })();
   }
 
   // ------------------------------------------------------------- lo que pide la persona
@@ -161,7 +161,7 @@ export class Mascotas {
       *duerme() { if (b.perro) { yield* me.aSuCama(b); return; } b.forzada = 'dormido'; yield* me.alto(b, b.alto && ALTOS[b.alto].en.includes('dormido') ? b.alto : me.cuarto === 'habitacion' ? 'cama' : elige(['mirador', 'chaise'])); },
       *come() { yield* me.come(b, false); }, *juega() { yield* me.juega(b); }, *ventana() { yield* me.ventana(b); }, *camina() { for (let i = 0; i < 3; i++) yield* me.olfatea(b); },
       *trepa() { yield* me.alto(b, b.alto === 'mirador' ? 'sofa' : 'mirador'); }, *asea() { yield* b.quieto(); yield* me.asea(b); yield* me.asea(b); },
-      *caricia() { const dormia = A.nombre === 'dormido', echado = ['echado', 'pan'].includes(A.nombre); b.atento = 3; b.ta = 0; if (b.perro) { b.dice = 'Está feliz de verte'; if (dormia) { b.postura('echado', 3); yield 1; } A.alegre = 1.6; A.jadea = 1; if (!echado && !dormia) { yield* b.quieto(); yield* cara(); b.postura('juego', 6.5); yield 1.7; b.postura('parado', 7); yield .5; b.postura('sentado', 5); } A.ladeo = .30; yield 1.6; A.ladeo = -.26; yield 1.6; A.ladeo = 0; yield 5; A.alegre = .4; A.jadea = 0; yield 9; }
+      *caricia() { const dormia = ['dormido', 'piso'].includes(A.nombre), echado = ['echado', 'pan'].includes(A.nombre); b.atento = 3; b.ta = 0; if (b.perro) { b.dice = 'Está feliz de verte'; if (dormia) { b.postura('echado', 3); yield 1; } A.alegre = 1.6; A.jadea = 1; if (!echado && !dormia) { yield* b.quieto(); yield* cara(); b.postura('juego', 6.5); yield 1.7; b.postura('parado', 7); yield .5; b.postura('sentado', 5); } A.ladeo = .30; yield 1.6; A.ladeo = -.26; yield 1.6; A.ladeo = 0; yield 5; A.alegre = .4; A.jadea = 0; yield 9; }
         else { b.dice = 'Ronronea'; A.lento = true; A.alegre = .7; if (dormia) { b.postura('pan', 2.4); yield 1.2; } A.ladeo = .34; yield 1.5; A.ladeo = -.30; yield 1.5; A.ladeo = 0; if (!dormia && !echado) { yield* b.quieto(); b.postura('estira', 3); yield 2.3; b.postura('sentado', 4); } yield 8; A.lento = false; A.alegre = .15; yield 6; } } };
     b.pon(G[que]()); b.fijo = null;
   }
