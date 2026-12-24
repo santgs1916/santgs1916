@@ -44,7 +44,7 @@ export class Motor {
     // sombra del sol
     const honda = (w, h) => { const d = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); d.minFilter = d.magFilter = THREE.NearestFilter; return d; }, paraSombra = (w) => { const d = honda(w, w); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return new THREE.WebGLRenderTarget(w, w, { format: THREE.RedFormat, type: THREE.UnsignedByteType, depthTexture: d, generateMipmaps: false }); }; this.honda = honda;
     this.rtS = paraSombra(C.sombra); U.uSombra.value = this.rtS.depthTexture; this.camS = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 60); U.uSombraP.value.set(1 / C.sombra, C.sombra > 3000 ? .008 : .014, C.sombra > 3000 ? .0005 : .0009, 0);
-    this.rtMa = paraSombra(C.ligero ? 512 : 1024); this.camMa = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 30); this.masc = { n: 0, v: Array.from({ length: N_MASC }, () => new THREE.Vector4(0, -9, 0, 0)), caja: new THREE.Box3() };
+    this.rtMa = paraSombra(C.ligero ? 512 : 1024); this.camMa = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 30); R.initRenderTarget(this.rtS); R.initRenderTarget(this.rtMa); this.masc = { n: 0, v: Array.from({ length: N_MASC }, () => new THREE.Vector4(0, -9, 0, 0)), caja: new THREE.Box3() };
     // pases
     this.tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), null); this.tri.frustumCulled = false; this.esP = new THREE.Scene(); this.esP.add(this.tri); this.camP = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const f = this.f = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: HF, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, ...o });

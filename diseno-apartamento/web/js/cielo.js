@@ -197,7 +197,7 @@ void main(){
   float x = vUv.x * 2. - 1., a = x; for (int i = 0; i < 5; i++) a -= (a * (1.35 - .35 * a * a) - x) / (1.35 - 1.05 * a * a); a *= 3.14159265; float e = (.3 * vUv.y + .7 * vUv.y * vUv.y) * 1.5707963; vec3 d = vec3(-cos(a) * cos(e), sin(e), sin(a) * cos(e));
   vec3 L = domo(d); float nu = dot(d, uSolDir); vec3 arriba = domo(vec3(0., 1., 0.)), lado = domo(normalize(vec3(d.x, .18, d.z)));
   // resplandor de la ciudad en la bruma
-  L += uNoche * (vec3(.00040, .00060, .00125) + uResp * (exp(-max(d.y, 0.) * 9.) * (.55 + .45 * smoothstep(-.1, .9, -d.x)) + .06));
+  L += uNoche * (vec3(.000030, .000050, .000118) + uResp * (exp(-max(d.y, 0.) * 9.) * (.55 + .45 * smoothstep(-.1, .9, -d.x)) + .06));
   float T = 1.; vec3 S = vec3(0.);
   if (d.y > .002) {
     // cirros altos
@@ -222,8 +222,8 @@ void main(){
   vec3 d = normalize(vD); vec4 c = cielo(vec3(d.x, max(d.y, .0), d.z)); float nu = dot(d, uSolDir), ang = acos(clamp(nu, -1., 1.)), T = c.a * smoothstep(-.003, .004, d.y);
   c.rgb += uSolCol * T * (smoothstep(.0050, .0044, ang) * 260. * (.35 + .65 * sqrt(max(0., 1. - ang * ang / 2.5e-5))) + .35 * exp(-ang * 95.) + .012 * exp(-ang * 14.));
   if (uNoche > .01 && d.y > .0) {
-    float m = dot(d, uLunaDir), al = acos(clamp(m, -1., 1.)); if (al < .30) { vec3 u = normalize(cross(vec3(0., 1., 0.), uLunaDir)), v = cross(uLunaDir, u); vec2 q = vec2(dot(d, u), dot(d, v)) / .0072; float r = dot(q, q), man = texture2D(uAzar, q * .012 + .31).r * .5 + texture2D(uAzar, q * .031 + .7).r * .5; vec3 n = vec3(q, sqrt(max(0., 1. - r))); float fz = max(dot(n, vec3(dot(uSolDir, u), dot(uSolDir, v), -dot(uSolDir, uLunaDir))), 0.); c.rgb += T * uNoche * uLuna * (smoothstep(1.06, .94, r) * step(.0, m) * vec3(1., .96, .88) * .30 * (.35 + .8 * smoothstep(.2, .8, man)) * sqrt(fz) + vec3(.8, .9, 1.) * (.0045 * exp(-al * 32.) + .0007 * exp(-al * 9.))); }
-    vec3 g = d * 210., k = floor(g); float h = fract(sin(dot(k, vec3(12.9898, 78.233, 37.719))) * 43758.5453), f = length(fract(g) - .5); c.rgb += step(.9972, h) * smoothstep(.34, .05, f) * uNoche * uNoche * T * (h - .9968) * vec3(.9, .95, 1.) * smoothstep(.02, .35, d.y) * 1.3;
+    float m = dot(d, uLunaDir), al = acos(clamp(m, -1., 1.)); if (al < .30) { vec3 u = normalize(cross(vec3(0., 1., 0.), uLunaDir)), v = cross(uLunaDir, u); vec2 q = vec2(dot(d, u), dot(d, v)) / .0072; float r = dot(q, q), man = texture2D(uAzar, q * .012 + .31).r * .5 + texture2D(uAzar, q * .031 + .7).r * .5; vec3 n = vec3(q, sqrt(max(0., 1. - r))); float fz = max(dot(n, vec3(dot(uSolDir, u), dot(uSolDir, v), -dot(uSolDir, uLunaDir))), 0.); c.rgb += T * uNoche * uLuna * (smoothstep(1.06, .94, r) * step(.0, m) * vec3(1., .96, .88) * .026 * (.35 + .8 * smoothstep(.2, .8, man)) * sqrt(fz) + vec3(.8, .9, 1.) * (.0008 * exp(-al * 32.) + .00012 * exp(-al * 9.))); }
+    vec3 g = d * 210., k = floor(g); float h = fract(sin(dot(k, vec3(12.9898, 78.233, 37.719))) * 43758.5453), f = length(fract(g) - .5); c.rgb += step(.9972, h) * smoothstep(.34, .05, f) * uNoche * uNoche * T * (h - .9968) * vec3(.9, .95, 1.) * smoothstep(.02, .35, d.y) * .42;
   }
   gl_FragColor = vec4(min(c.rgb * uZonas.y, vec3(300.)), uAlfaD > .5 ? 60. : 1.);
 }`;

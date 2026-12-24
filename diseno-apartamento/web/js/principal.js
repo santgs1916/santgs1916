@@ -233,7 +233,7 @@ class App {
     this.ext.paso(dt); if (this.ext.pintaCielo()) this.cieloNuevo = true; const tele = this.teles.paso(dt, this.motor.ambiente || .1);
     this.quietoT += dt; if (mov) this.quietoT = Math.min(this.quietoT, .001);
     const quieto = !mov && this.quietoT > .18; if (!quieto && !mov) mov = true; if (mov) this.lleva(real); else this.ritmo.n = -2; this.nitidez(quieto ? 1 : NIVELES[this.nivel]);
-    const act = !this.aPie ? 0 : Math.max(0, this.J.sondas.indexOf(SONDA_DE[this.cuarto] || 'sala')); if (this.trasCorte) while (this.motor.atiendeSondas(act)); else if (!luzYa) this.motor.atiendeSondas(act, quieto ? 2 : 1);
+    const act = this.act = !this.aPie ? 0 : Math.max(0, this.J.sondas.indexOf(SONDA_DE[this.cuarto] || 'sala')); if (this.trasCorte) while (this.motor.atiendeSondas(act)); else if (!luzYa) this.motor.atiendeSondas(act, quieto ? 2 : 1);
     const vivo = !pl && (this.mascotas?.vivo || ((this.ext.vivo && this.motor.afuera !== false) || tele) && this.cuadro % this.cada === 0), nuevo = this.motor.dibuja(this.cam.cam, this.cam.lejos, quieto, vivo, this.cieloNuevo); this.cieloNuevo = false; if (nuevo && !ab && !pl && (this.cuadro % 8 === 0 || this.motor.n === 2)) this.motor.mide(v => { this.luz.medido = v; });
     if (!nuevo && this.sinDibujar && real < .06) this.ritmo.base += (real - this.ritmo.base) * .1; this.sinDibujar = !nuevo;   // sin nada que dibujar, el intervalo es el de la pantalla
     if (this.trasCorte && !--this.trasCorte) $('corte').style.opacity = 0; if (this.ui.rot.length) this.ui.ubica(p => this.proyecta(p)); if (this.aPie) this.ui.miniatura(this.cam.pos.x, this.cam.pos.z, this.cam.yaw, Math.min(100, this.cam.hf * this.cam.zoom));

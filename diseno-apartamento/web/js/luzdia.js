@@ -52,7 +52,7 @@ export class LuzDia {
     const lam = this.J.grupos_luz.map(g => this.ve[g] ? this.color(g).map(v => v * this.ve[g]) : [0, 0, 0]), em = {}; this.J.grupos_luz.forEach((g, i) => em['led_' + g] = lam[i].map(v => v * LUCES[g].k * (.35 + .65 * Math.min(1, this.ve[g]))));
     this.tabla = Object.fromEntries(CUARTOS_LUZ.map(([k]) => [k, this.cuarto(k)])); const T = this.tabla, t = q => luma(q.nat) + luma(q.lam), a = T.sala, b = T.habitacion, Ein = Math.max(.004, (t(a) + t(b)) / 2), nat = Math.max(1e-5, (luma(a.nat) + luma(b.nat)) / 2), Eex = Math.max(1e-4, luma(r.horizontal));
     // la cámara de los ojos: afuera hay cientos de veces más luz que adentro, y aun así se ven los dos
-    const noche = this.noche = sube(-2, -8, r.el), k = Math.min(1, (Math.max(nat, .02) / Math.max(Eex, .02)) ** .72) * (1 - .0 * noche), rs = luma(r.sol) / Ein; this.k = k; this.Ein = Ein; this.Eex = Eex;
+    const noche = this.noche = sube(-2, -8, r.el), k = Math.min(1, (Math.max(nat, .02) / Math.max(Eex, .02)) ** .72) * (1 + 4 * noche), rs = luma(r.sol) / Ein; this.k = k; this.Ein = Ein; this.Eex = Eex;
     U.uZonas.value.set(1, k, rs > 9 ? (9 / rs) ** .62 : 1, 1); U.uRefE.value.set(Ein, Math.max(Eex * .5, .004)); this.motor.ambiente = t(a);
     const q = { hab: 'habitacion', lav: 'ropas' }; this.J.sondas.forEach((s, i) => { this.motor.mat.sondas[i].uRefS.value = s === 'balcon' ? U.uRefE.value.y : Math.max(.002, t(T[q[s] || s])); });
     const lamp = luma(a.lam) + luma(T.comedor.lam) + luma(b.lam); this.motor.reflejaVentana = lamp > luma(r.zonas[1]) * .4 ? 1 : 0;
@@ -61,16 +61,18 @@ export class LuzDia {
   // Exposición deseada según el cuarto donde está el observador
   objetivo(cuarto, abierto) {
     let E, c; if (abierto) { c = this.r.difusa.map((v, i) => v * .72 + this.r.sol[i] * U.uZonas.value.z * .10 + this.tabla.sala.lam[i]); E = luma(c); }
-    else { const q = this.tabla[cuarto] || this.tabla.sala, k = cuarto === 'balcon' ? this.k : 1; c = q.nat.map((v, i) => (v + (k < 1 ? q.dir * this.r.sol[i] / Math.max(1e-4, luma(this.r.sol)) * .6 : 0)) * k + q.lam[i]); E = luma(c) + (cuarto === 'balcon' ? 0 : Math.min(q.dir, luma(q.nat)) * .15); }
+    else { const q = this.tabla[cuarto] || this.tabla.sala, af = cuarto === 'balcon', k = af ? this.k : 1; c = q.nat.map((v, i) => (v + (af ? q.dir * this.r.sol[i] / Math.max(1e-4, luma(this.r.sol)) * .6 : 0) + q.lam[i]) * k); E = luma(c) + (cuarto === 'balcon' ? 0 : Math.min(q.dir, luma(q.nat)) * .15); }
     const adap = v => 3.3 / (Math.max(v, .0014) ** .9), base = adap(E); let x = base; if (this.medido > 0) x = Math.max(base / 3.2, Math.min(base * 2.4, base ** .35 * adap(this.medido * 6.0) ** .65));
     // de noche la imagen queda un poco más oscura que de día: así se siente de noche
     x *= 1 - .26 * this.noche * (abierto ? .3 : 1);
-    const s = luma(c), nat = cuarto === 'balcon' ? 1 : Math.min(1, luma((this.tabla[cuarto] || this.tabla.sala).nat) / Math.max(1e-5, s)), wb = (.70 - .26 * nat) * (1 - .55 * sube(12, 2, this.r.el) * sube(-9, -3, this.r.el)); return { x, g: c.map(v => Math.max(.5, Math.min(2.0, (s / Math.max(1e-6, v)) ** wb))) };
+    // con el sol en el horizonte se expone para el cielo, no para la sala: por eso los colores salen tan intensos
+    const oca = sube(9, 1.5, this.r.el) * sube(-9, -3, this.r.el); this.ocaso = oca; U.uBar.value = .55 * (1 - .9 * Math.max(oca, this.noche)); x *= 1 - (abierto ? 0 : cuarto === 'balcon' ? .55 : .26) * oca;
+    const s = luma(c), nat = cuarto === 'balcon' ? 1 : Math.min(1, luma((this.tabla[cuarto] || this.tabla.sala).nat) / Math.max(1e-5, s)), wb = (.50 - .06 * nat) * (1 - .55 * sube(12, 2, this.r.el) * sube(-9, -3, this.r.el)); return { x, g: c.map(v => Math.max(.5, Math.min(2.0, (s / Math.max(1e-6, v)) ** wb))) };
   }
   // Acerca la exposición al objetivo; devuelve verdadero mientras cambia
   adapta(dt, cuarto, abierto, ya = false) {
     const o = this.objetivo(cuarto, abierto), f = ya ? 1 : 1 - Math.exp(-dt / .28), a = Math.log(o.x / this.expo); let m = Math.abs(a); this.expo *= Math.exp(a * f); for (let c = 0; c < 3; c++) { const d = o.g[c] - this.gan[c]; m = Math.max(m, Math.abs(d)); this.gan[c] += d * f; }
-    const u = this.motor.pFin.uniforms; u.uExpo.value = this.expo; const l = luma(this.gan); u.uGan.value.set(...this.gan.map(v => v / l)); return m > .012;
+    const u = this.motor.pFin.uniforms; u.uExpo.value = this.expo; const l = luma(this.gan); u.uGan.value.set(...this.gan.map(v => v / l)); u.uSat.value = 1.18 + .24 * (this.ocaso || 0); u.uCon.value = 1.12 + .07 * (this.ocaso || 0) + .05 * (this.noche || 0); return m > .012;
   }
   // Luz natural de cada cuarto a lo largo del día (de 6 a 21 h, cada 30 min)
   dia24() { const H = []; for (let h = 6; h <= 21; h += .5) { const r = this.calcula(h, this.e.dia, true); H.push({ h, el: r.el, v: Object.fromEntries(CUARTOS_LUZ.map(([k]) => [k, this.cuarto(k, r, {}).total * 1000 || 0])) }); } return H; }

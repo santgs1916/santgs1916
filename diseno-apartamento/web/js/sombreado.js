@@ -8,7 +8,7 @@ export const U = {
   uLuz: { value: null }, uNodos: { value: null }, uSolDir: { value: new V3(-1, 1, 0) }, uSolE: { value: new V3() },
   uSombra: { value: null }, uSombraM: { value: new THREE.Matrix4() }, uSombraP: { value: new V4(1 / 2048, .008, .0006, 0) }, uRadio: { value: 2.2 },
   uZonas: { value: new V4(1, 1, 1, 1) },          // brillo interior, brillo exterior, sol interior, sol exterior
-  uRefE: { value: new V2(.3, 10) }, uCorte: { value: 99 }, uArcilla: { value: 0 }, uLux: { value: 0 }, uMin: { value: new V3() }, uJit: { value: 0 }, uSondaK: { value: 1 }, uTiempo: { value: 0 }, uMaq: { value: 0 }, uAlfaD: { value: 0 },
+  uRefE: { value: new V2(.3, 10) }, uCorte: { value: 99 }, uArcilla: { value: 0 }, uLux: { value: 0 }, uMin: { value: new V3() }, uJit: { value: 0 }, uSondaK: { value: 1 }, uTiempo: { value: 0 }, uMaq: { value: 0 }, uAlfaD: { value: 0 }, uBar: { value: 1 },
   // reflejos planos: 0 = piso (fuerza, -, píxeles por radián, grano), 1 y 2 = el ventanal o los espejos que se estén viendo
   uPl0T: { value: null }, uPl0M: { value: new THREE.Matrix4() }, uPl0K: { value: new V4(0, 1, 0, 0) },
   uPl1T: { value: null }, uPl1M: { value: new THREE.Matrix4() }, uPl1V: { value: new V4(0, 1, 0, 1e6) }, uPl2T: { value: null }, uPl2M: { value: new THREE.Matrix4() }, uPl2V: { value: new V4(0, 1, 0, 1e6) },
@@ -154,12 +154,12 @@ const GLSL_LUX = `vec3 colorLux(float lx){ float t = clamp(log2(max(lx, 1.) / 10
 const VIDRIO = `
 ${COMUN}
 ${GLSL_PLANOS}
-uniform vec3 uTinte; uniform float uDens, uLux, uCanto; varying vec3 vP, vN, vC; varying vec2 vL, vU;
+uniform vec3 uTinte; uniform float uDens, uLux, uCanto, uBar; varying vec3 vP, vN, vC; varying vec2 vL, vU;
 void main(){
   if (vP.y > uCorte) discard;
   vec3 V = normalize(cameraPosition - vP), n = normalize(vN); n *= dot(n, V) < 0. ? -1. : 1.;
   if (uLux > .5) discard;
-  float nv = clamp(dot(n, V), 0., 1.), F = .04 + .96 * pow(1. - nv, 5.); F = 2. * F / (1. + F);
+  float nv = clamp(dot(n, V), 0., 1.), F = .04 + .96 * pow(1. - nv, 5.); F = 2. * F / (1. + F); if (uCanto > .5) F *= uBar;   // baranda con vidrio antirreflejo
   vec3 L, pl; if (uSondaK > 0. && plano(vP, n, pl)) L = pl * F; else L = reflejo(reflect(-V, n), vP, uCanto > .5 && abs(vN.x) < .5 ? .7 : .03) * F;   // el canto de la baranda es angosto: con reflejo nítido estiraría una sola luz de la calle
   float so = uSombraP.w > .5 ? 1. : 0.; vec3 h = normalize(V + uSolDir);
   L += uSolE * (uExt > .5 ? uZonas.w * uZonas.y : uZonas.z) * so * step(0., dot(n, uSolDir)) * smoothstep(.9996, .99995, dot(n, h)) * F * 12.;
