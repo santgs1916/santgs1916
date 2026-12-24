@@ -65,7 +65,7 @@ class App {
   // qué se ve y con qué luz, según el modo
   aspecto() {
     const m = this.modo, luz = m === 'luz', ins = m === 'instalaciones', pie = this.aPie, mapa = luz && this.lux.mapa; this.modoLuz = luz;
-    this.sinTecho = !pie; const cubierto = pie || luz ? true : m === 'maqueta' ? this.mq.techo : false; this.motor.techo(!this.sinTecho, cubierto); this.ext.ve(pie && !mapa); U.uLux.value = this.motor.pFin.uniforms.uPlano.value = mapa ? 1 : 0; const taller = ins && !pie; U.uArcilla.value = taller ? 1 : 0; if (taller !== this.luz.taller) { this.luz.taller = taller; this.pz.fz.value = taller ? .22 : 1; for (const q of this.motor.sondaS) q.sucia = true; this.quietoT = 0; }
+    this.sinTecho = !pie; const cubierto = pie || luz ? true : m === 'maqueta' ? this.mq.techo : false; this.motor.techo(!this.sinTecho, cubierto); this.ext.ve(pie && !mapa); U.uLux.value = this.motor.pFin.uniforms.uPlano.value = mapa ? 1 : 0; const taller = ins && !pie; U.uArcilla.value = taller ? 1 : 0; if (taller !== this.luz.taller) { this.luz.taller = taller; for (const q of this.motor.sondaS) q.sucia = true; this.quietoT = 0; }
     U.uCorte.value = m === 'maqueta' && this.mq.corte < 2.6 ? this.mq.corte : ins ? (PASOS[this.sis][this.paso].cam.corte ?? 99) : luz && !pie ? 2.3 : 99; this.inst.ve(ins ? this.sis : null, this.vePaso(), ins ? PASOS[this.sis][this.paso] : null); this.verPuntos(); this.pideLuz(); this.cercania = 1; this.ya = true; this.rotula(); this.cam.orb.min = ins ? -35 : 6; this.mide();
   }
   verPuntos() { this.pz.verPuntos(this.puntos && this.aPie && (this.modo === 'recorrido' || this.modo === 'inventario')); }
@@ -159,7 +159,7 @@ class App {
   camaraLux() { const o = this.cam.orb; this.cam.modo = 'orb'; o.t.set(3.55, 0, 7.75); o.az = 0; o.el = 90; o.d = 50; o.f = 21; o.r = .92; this.cam.viaje = null; }
   aplicaLux(camara) { if (camara) { if (this.lux.arriba) this.destello(() => { this.camaraLux(); this.aspecto(); }); else this.destello(() => { const v = ESPACIOS[this.esp].vistas[this.vis]; this.cam.modo = 'pie'; this.cam.pos.set(...v.p); this.cam.mira(...v.m); this.cam.hf = v.h; this.cam.zoom = 1; this.aspecto(); }); } else this.aspecto(); }
   rotula() {
-    let L = []; if (this.modo === 'maqueta' && this.mq.nombres) L = CENTROS.map(([t, s, x, z]) => ({ t, s, p: [x, .05, z], c: 'c' })); else if (this.modo === 'luz' && !this.aPie) L = CENTROS.map(([t, , x, z]) => { const v = this.luz.tabla ? this.luz.tabla[LUZ_EN[t]].total * 1000 : 0; return { t, s: `${v >= 1000 ? (Math.round(v / 100) * 100).toLocaleString('es-CO') : v >= 100 ? Math.round(v / 10) * 10 : Math.round(v)} lux`, p: [x, .05, z], c: 'c' }; }); else if (this.modo === 'instalaciones') L = (PASOS[this.sis][this.paso].e || []).map(([t, p]) => ({ t, p }));
+    let L = []; if (this.modo === 'maqueta' && this.mq.nombres) L = CENTROS.map(([t, s, x, z]) => ({ t, s, p: [x, .05, z], c: 'c' })); else if (this.modo === 'luz' && !this.aPie) L = CENTROS.map(([t, , x, z]) => { const v = this.luz.tabla ? this.luz.tabla[LUZ_EN[t]].total * 1000 : 0; return { t, s: `${v >= 1000 ? (Math.round(v / 100) * 100).toLocaleString('es-CO') : v >= 100 ? Math.round(v / 10) * 10 : Math.round(v)} lux`, p: [x, .05, z], c: 'c' }; }); else if (this.modo === 'instalaciones') L = (PASOS[this.sis][this.paso].e || []).map(([t, p, d]) => ({ t, p, d }));
     this.ui.rotulos(L);
   }
 
