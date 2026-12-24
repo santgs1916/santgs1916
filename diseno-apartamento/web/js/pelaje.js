@@ -46,6 +46,7 @@ ${LUCES}
 uniform sampler2D uColor, uNorm; uniform float uHebra, uY0, uLustre; uniform vec3 uAnca;
 varying vec3 vP, vN, vT, vX, vA, vB, vC; varying vec2 vU; varying float vH;
 vec2 az2(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+vec3 suave(vec3 c){ return mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, .62); }   // la luz que rebota entre los pelos se aclara: al atardecer no quedan naranja fosforescente
 void main(){
   vec3 V = normalize(cameraPosition - vP), g = normalize(vN), n = g, T = normalize(vT + g * 1e-3); vec2 h = vU * uHebra; float px = max(length(dFdx(h)), length(dFdy(h))), vello = smoothstep(.03, .16, vX.x) * (1. - vX.y), alfa = 1.;
   #ifdef CON_NORMAL
@@ -57,9 +58,9 @@ void main(){
   #endif
   vec3 a = texture2D(uColor, vU).rgb; float hebra = mix(.86 + .28 * r.y, 1., smoothstep(.5, 1.6, px)); a *= mix(1., hebra * (.80 + .34 * vH), vello);
   float nv = clamp(dot(n, V), .03, 1.), abajo = .5 - .5 * n.y, piso = mix(1., .34 + .66 * smoothstep(.0, .17, vP.y - uY0), abajo);
-  vec3 E = amb(n) * piso, L = a * E; L += a * amb(-n) * vX.z * .16 * vec3(1., .58, .48);   // orejas: la luz las atraviesa
+  vec3 E = suave(amb(n)) * piso, L = a * E; L += a * amb(-n) * vX.z * .16 * vec3(1., .58, .48);   // orejas: la luz las atraviesa
   float ndl = dot(n, uSolDir), gdl = dot(g, uSolDir), so = 0.;
-  if (uSombraP.w > .5 && gdl > -.12) { so = sombra(vP, g) * propia(vP, g); vec3 S = uSolE * uZonas.z * uZonas.x * so; L += a / PI * S * clamp((ndl + .16) / 1.16, 0., 1.);
+  if (uSombraP.w > .5 && gdl > -.12) { so = sombra(vP, g) * propia(vP, g); vec3 S = suave(uSolE) * uZonas.z * uZonas.x * so; L += a / PI * S * clamp((ndl + .16) / 1.16, 0., 1.);
     // brillo del pelo a lo largo de cada hebra
     vec3 H = normalize(V + uSolDir), t1 = normalize(T + g * ((r.x - .5) * .5 + .12)); float s1 = sqrt(max(0., 1. - dot(t1, H) * dot(t1, H))); L += S * vello * clamp(gdl * 3., 0., 1.) * (pow(s1, 90.) * .055 + pow(s1, 22.) * .030 * a * 2.) * uLustre; L += a * vX.z * S * clamp(-ndl, 0., 1.) * .22 * vec3(1., .45, .32); }
   else if (uSombraP.w > .5 && vX.z > .2) { float s2 = sombra(vP, uSolDir); L += a * vX.z * uSolE * uZonas.z * uZonas.x * s2 * clamp(-gdl, 0., 1.) * .20 * vec3(1., .45, .32); }

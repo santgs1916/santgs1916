@@ -68,7 +68,7 @@ class App {
     this.sinTecho = !pie; const cubierto = pie || luz ? true : m === 'maqueta' ? this.mq.techo : false; this.motor.techo(!this.sinTecho, cubierto); this.ext.ve(pie && !mapa); U.uLux.value = this.motor.pFin.uniforms.uPlano.value = mapa ? 1 : 0; const taller = ins && !pie; U.uArcilla.value = taller ? 1 : 0; if (taller !== this.luz.taller) { this.luz.taller = taller; for (const q of this.motor.sondaS) q.sucia = true; this.quietoT = 0; }
     U.uCorte.value = m === 'maqueta' && this.mq.corte < 2.6 ? this.mq.corte : ins ? (PASOS[this.sis][this.paso].cam.corte ?? 99) : luz && !pie ? 2.3 : 99; this.inst.ve(ins ? this.sis : null, this.vePaso(), ins ? PASOS[this.sis][this.paso] : null); this.verPuntos(); this.pideLuz(); this.cercania = 1; this.ya = true; this.rotula(); this.cam.orb.min = ins ? -35 : 6; this.mide();
   }
-  verPuntos() { this.pz.verPuntos(this.puntos && this.aPie && (this.modo === 'recorrido' || this.modo === 'inventario')); }
+  verPuntos() { this.pz.verPuntos(this.puntos && !$('app').classList.contains('limpio') && this.aPie && (this.modo === 'recorrido' || this.modo === 'inventario')); }
   ruta() { const m = this.modo, h = m === 'recorrido' ? ESPACIOS[this.esp].id + (this.vis ? '-' + (this.vis + 1) : '') : m === 'instalaciones' ? this.sis : m; if (location.hash.slice(1) !== h) { this.miRuta = h; try { location.hash = h; } catch { /* sin barra de dirección */ } } }
   vaA(h, ya) {
     h = decodeURIComponent(h || '').replace(/^#/, '').toLowerCase(); if (h === this.miRuta && !ya) { this.miRuta = null; return true; } const [a, n] = h.split('-'), i = ESPACIOS.findIndex(e => e.id === a);

@@ -52,7 +52,7 @@ export class Interfaz {
   // «extra»: luces, mascotas o ajustes, que se abren encima de cualquier modo
   abre(k) { if (this.extra === k && this.abierto) { this.extra = null; this.panel(!!this.antes); return; } if (!this.extra) this.antes = this.abierto; this.extra = k; this.panel(true); }
   panel(v) { this.abierto = v; $('panel').hidden = !v; const app = $('app'), ancho = !matchMedia('(max-width:860px)').matches; app.classList.toggle('conpanel', v); app.style.setProperty('--pan', v && ancho ? '348px' : '0px'); this.bPanel.setAttribute('aria-pressed', String(v && !this.extra)); for (const k of ['luces', 'mascotas', 'ajustes']) $('x-' + k)?.setAttribute('aria-pressed', String(v && this.extra === k)); if (v) this.pinta(); this.a.mide(); }
-  despeja(v = !$('app').classList.contains('limpio')) { $('app').classList.toggle('limpio', v); this.bOjo.setAttribute('aria-pressed', String(v)); this.bOjo.title = v ? 'Mostrar los botones' : 'Ver sin botones'; this.bOjo.setAttribute('aria-label', this.bOjo.title); this.a.mide(); }
+  despeja(v = !$('app').classList.contains('limpio')) { $('app').classList.toggle('limpio', v); this.bOjo.setAttribute('aria-pressed', String(v)); this.bOjo.title = v ? 'Mostrar los botones' : 'Ver sin botones'; this.bOjo.setAttribute('aria-label', this.bOjo.title); this.a.verPuntos(); this.a.mide(); }
 
   // ------------------------------------------------------------- estado visible
   refresca() {
