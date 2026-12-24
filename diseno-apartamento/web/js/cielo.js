@@ -131,12 +131,14 @@ export class Cielo {
     const o = [0, 0, 0], gris = W.gris, noche = [.00022, .00026, .00040];
     const Eov = el > -6 ? (.3 * Math.max(0, Math.min(1, (el + 6) / 6)) + 21 * s) : 0, Lz = Eov * 9 / (7 * Math.PI);
     let Eh = [0, 0, 0]; const zs = [[0, 0, 0], [0, 0, 0]], ws = [0, 0], f = this.f;
+    // al caer el sol, el ozono deja el cielo alto más azul de lo que da el cálculo (que saldría lila)
+    const sv = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, caida = sv(9, -1, el);
     for (let j = 0; j < ME; j++) {
-      const e = (j / (ME - 1)) ** 2 * Math.PI / 2 + .001;
+      const e = (j / (ME - 1)) ** 2 * Math.PI / 2 + .001, oz = caida * sv(.05, .52, e), tono = [1 - .52 * oz, 1 + .10 * oz + .10 * caida * sv(.30, .04, e), 1 + .02 * oz];
       for (let i = 0; i < MA; i++) {
         const a = i / (MA - 1) * Math.PI; if (rapido && (i & 3 || j & 1)) continue; this.atm.radiancia(e, a, el, o);
         const cie = Lz * (1 + 2 * Math.sin(e)) / 3, k = (j * MA + i) * 3;
-        for (let c = 0; c < 3; c++) f[k + c] = o[c] * (1 - gris) + cie * [.965, 1, 1.05][c] * gris + noche[c];
+        for (let c = 0; c < 3; c++) f[k + c] = o[c] * tono[c] * (1 - gris) + cie * [.965, 1, 1.05][c] * gris + noche[c];
       }
     }
     if (rapido) {   // rellena lo que se saltó

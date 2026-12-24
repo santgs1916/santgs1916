@@ -107,7 +107,7 @@ export class Exterior {
     this.pUne = new THREE.ShaderMaterial({ vertexShader: VPASE, uniforms: { uA: { value: this.rtB.texture }, uB: { value: this.rtF.texture }, uK: n() }, depthTest: false, depthWrite: false, fragmentShader: `uniform sampler2D uA, uB; uniform float uK; varying vec2 vUv;
 vec4 cub(sampler2D t, vec2 u){ vec2 z = vec2(textureSize(t, 0)), p = u * z - .5, i = floor(p), f = p - i, w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (1.5 * f - 2.5), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f), w = w1 + w2, o = w2 / w; vec2 a = (i - .5) / z, b = (i + .5 + o) / z, c = (i + 2.5) / z;
   return max((texture2D(t, vec2(b.x, a.y)) * w0.y + texture2D(t, vec2(b.x, c.y)) * w3.y) * w.x + (texture2D(t, vec2(a.x, b.y)) * w0.x + texture2D(t, vec2(b.x, b.y)) * w.x + texture2D(t, vec2(c.x, b.y)) * w3.x) * w.y, vec4(0.)); }
-void main(){ vec4 c = uK < .999 ? cub(uA, vUv) : vec4(0.); if (uK > .001) c = mix(c, texture2D(uB, vUv), uK); gl_FragColor = c; }` });
+void main(){ vec4 c = uK < .999 ? cub(uA, vUv) : vec4(0.); if (uK > .001) { vec2 z = 1. / vec2(textureSize(uB, 0)); vec4 b = texture2D(uB, vUv) * .28 + (texture2D(uB, vUv + z * vec2(.5, 1.5)) + texture2D(uB, vUv + z * vec2(-1.5, .5)) + texture2D(uB, vUv + z * vec2(-.5, -1.5)) + texture2D(uB, vUv + z * vec2(1.5, -.5))) * .18; c = mix(c, b, uK); } gl_FragColor = c; }` });
     this.telon = this.fondo(F_TELON);
     this.blanco = this.fondo('varying vec3 vD; uniform vec3 uSolE; uniform vec4 uZonas; uniform float uMipI, uAlfaD; ' + GLSL_PANO + ' void main(){ float y = normalize(vD).y; vec3 a = textureLod(uPano, vec2(.5, .9), uMipI).rgb * 3.1416; gl_FragColor = vec4(vec3(dot(a + uSolE * .35, vec3(.33))) * uZonas.y * mix(.34, .46, smoothstep(-.6, .5, y)), uAlfaD > .5 ? 60. : 1.); }');
     this.estudio = this.fondo('varying vec3 vD; varying vec2 vQ; uniform vec3 uEst; void main(){ gl_FragColor = vec4(uEst * mix(1., .80, smoothstep(.1, 1.3, length(vQ * vec2(.85, 1.)))), 1.); }', { uEst: this.uEst = { value: new V3(1, 1, 1) } });
@@ -141,7 +141,7 @@ void main(){ vec4 c = uK < .999 ? cub(uA, vUv) : vec4(0.); if (uK > .001) c = mi
     if (this.vista === 'blanco' && !todo && !this.cieloCambio) return false;
     if (this.cieloCambio) { this.cieloCambio = false; u.uPasos.value.set(20, 3); this.corre(this.pPano, this.rtB); une(0); e.listo = 0; e.k = 0; e.espera = todo ? 0 : 5; if (!todo) return true; }
     if (e.listo < 0) return false; if (e.espera > 0) { e.espera--; return false; }
-    const T = this.ligero ? [4, 2] : [8, 4], n = T[0] * T[1], w = this.pw / T[0], h = this.ph / T[1]; u.uPasos.value.set(this.ligero ? 30 : 48, this.ligero ? 4 : 6);
+    const T = this.ligero ? [4, 2] : [8, 4], n = T[0] * T[1], w = this.pw / T[0], h = this.ph / T[1]; u.uPasos.value.set(this.ligero ? 40 : 52, this.ligero ? 5 : 6);
     do { if (e.listo < n) { const i = e.listo++, x = i % T[0], y = i / T[0] | 0; this.rtF.scissorTest = true; this.rtF.scissor.set(x * w, y * h, w, h); this.corre(this.pPano, this.rtF); this.rtF.scissorTest = false; if (e.listo === n) e.k = 0; } else { e.k = todo ? 1 : Math.min(1, e.k + .08); une(e.k); this.espejoSucio = true; if (e.k >= 1) { e.listo = -1; } if (!todo) return true; } } while (todo && e.listo >= 0); return todo;
   }
   sombra() {
