@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Apartamento por dentro</title>
+<meta name="claude:search" content="Recorrido 3D interactivo de un apartamento de una habitación, visto en primera persona. Se elige un espacio (sala, cocina, habitación, baño, balcón) y se abren puertas, gavetas y cajones con un clic. Incluye maqueta y plano, luz del sol según la hora y el mes, y explicación del desagüe, la electricidad y el gas. Tour virtual, visita 3D, plano de vivienda.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--papel:light-dark(#fffefc,#211d1a);--papel2:light-dark(#f3efe9,#2e2925);--tinta:light-dark(#1f1a16,#f5f0ea);--suave:light-dark(#6a6059,#b8ada3);--linea:light-dark(#e2dbd2,#40382f);--madera:light-dark(#a94c14,#f2a068);--sobre:light-dark(#fff,#1d1410);--som:0 1px 2px #0002,0 8px 28px #0003}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:#cfc6ba;color:var(--tinta);font:15px/1.45 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:3px solid var(--madera);outline-offset:2px}
+h1,h2,h3,p,ul,ol{margin:0}
+[hidden]{display:none!important}
+#app{position:relative;height:100%;overflow:hidden;--pan:0px}
+#lienzo{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-4px}
+#lienzo.toca{cursor:pointer}#lienzo.agarra{cursor:grabbing}
+#corte{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.caja{background:var(--papel);border-radius:14px;box-shadow:var(--som)}
+
+/* cabecera */
+#cab{position:absolute;inset:12px 12px auto;display:flex;gap:10px;align-items:flex-start;justify-content:space-between;pointer-events:none}
+#cab>*{pointer-events:auto}
+#marca{padding:9px 16px 10px;max-width:290px}
+#marca h1{font-size:16px;font-weight:700;line-height:1.2}
+#marca p{font-size:14px;color:var(--suave)}
+#modos{display:flex;padding:4px;gap:2px}
+#modos button{height:44px;padding:0 15px;border-radius:10px;font-weight:600;display:flex;align-items:center;gap:8px;white-space:nowrap}
+#modos button:hover{background:var(--papel2)}
+#modos button[aria-pressed=true]{background:var(--madera);color:var(--sobre)}
+#modos svg,.ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#modos svg{display:none}
+#herr{display:flex;padding:4px;gap:2px}
+.ico{width:44px;height:44px;border-radius:10px;display:grid;place-items:center}
+.ico:hover{background:var(--papel2)}.ico[aria-pressed=true]{color:var(--madera)}
+
+/* panel */
+#panel{position:absolute;top:78px;right:12px;bottom:12px;width:336px;display:flex;flex-direction:column;overflow:hidden}
+#panel>header{display:flex;align-items:center;justify-content:space-between;padding:8px 6px 4px 18px;flex:none}
+#panel h2{font-size:19px;font-weight:700;line-height:1.2}
+#cuerpo{overflow:auto;padding:4px 18px 18px;flex:1;overscroll-behavior:contain;scrollbar-width:thin}
+#cuerpo h3{font-size:15px;font-weight:700;margin:20px 0 8px}
+#cuerpo h3:first-child{margin-top:4px}
+#cuerpo p,#cuerpo li{color:var(--tinta)}#cuerpo .nota{color:var(--suave);font-size:13.5px}
+#cuerpo p+p{margin-top:8px}
+.fila{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;text-align:left;border-bottom:1px solid var(--linea)}
+.fila:last-child{border-bottom:0}button.fila:hover b,button.fila:hover span:first-child{color:var(--madera)}
+.palanca{flex:none;width:42px;height:24px;border-radius:12px;background:light-dark(#b9afa5,#5a5047);position:relative;transition:background .2s}
+.palanca::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:3px;left:3px;transition:transform .2s;box-shadow:0 1px 2px #0004}
+[aria-checked=true] .palanca,[aria-pressed=true] .palanca{background:var(--madera)}[aria-checked=true] .palanca::after,[aria-pressed=true] .palanca::after{transform:translateX(18px)}
+.par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bot{min-height:44px;border-radius:10px;background:var(--papel2);padding:8px 14px;font-weight:600;text-align:center}
+.bot:hover{background:light-dark(#e9e3da,#3a332d)}.bot[aria-pressed=true],.bot.fuerte{background:var(--madera);color:var(--sobre)}.bot:disabled{opacity:.4;cursor:default}
+.seg{display:flex;background:var(--papel2);border-radius:11px;padding:3px}
+.seg button{flex:1;min-height:40px;border-radius:8px;font-weight:600;font-size:14px;padding:0 6px}.seg button[aria-pressed=true]{background:var(--papel);box-shadow:0 1px 3px #0003}
+label.campo{display:block;margin-top:12px;font-weight:600}label.campo>span{float:right;font-weight:400;color:var(--suave)}
+select,input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid var(--linea);background:var(--papel);padding:0 12px;font-size:16px;margin-top:4px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:none;margin:0;cursor:pointer;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--pista,var(--linea))}
+input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--pista,var(--linea))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;background:#fff;border:3px solid var(--madera);margin-top:-8px;box-shadow:0 1px 4px #0005}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--madera);box-shadow:0 1px 4px #0005}
+#cuerpo ul,#cuerpo ol{padding-left:20px;margin:6px 0}#cuerpo li{margin:4px 0}
+
+/* luz por espacio */
+.luz{display:grid;grid-template-columns:92px minmax(0,1fr) 74px;gap:3px 8px;align-items:center}
+.luz>span{font-size:14px;line-height:1.15}.luz>span.v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.tira{height:26px;border-radius:5px;position:relative;cursor:pointer;touch-action:pan-y}
+.tira i{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--tinta);box-shadow:0 0 0 1px var(--papel);pointer-events:none}
+.eje{display:flex;justify-content:space-between;font-size:13px;color:var(--suave);grid-column:2}
+.esc{height:14px;border-radius:7px}.escn{display:flex;justify-content:space-between;font-size:13px;color:var(--suave)}
+.paso{background:var(--papel2);border-radius:12px;padding:14px 16px;min-height:196px}.paso h3{margin:0 0 6px!important;font-size:17px!important}
+.pasos{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.ley{display:flex;align-items:center;gap:10px;min-height:44px;width:100%;text-align:left;border-bottom:1px solid var(--linea);font-size:14.5px;line-height:1.25}.ley i{width:26px;height:8px;border-radius:4px;flex:none}.ley[aria-pressed=false]{opacity:.42}
+.obj{display:block;width:100%;text-align:left;padding:9px 0;min-height:44px;border-bottom:1px solid var(--linea)}.obj b{font-weight:600}.obj span{display:block;font-size:13.5px;color:var(--suave);line-height:1.35}.obj:hover b{color:var(--madera)}
+
+/* abajo: espacios y hora */
+#abajo{position:absolute;left:12px;right:calc(12px + var(--pan));bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;justify-content:center;pointer-events:none}
+#abajo>*{pointer-events:auto;max-width:100%}
+#vistas{display:flex;align-items:center;gap:2px;padding:3px}
+#vistas p{padding:0 6px;min-width:178px;text-align:center;font-weight:600;font-size:14.5px;line-height:1.15}#vistas small{display:block;font-weight:400;color:var(--suave);font-size:13px}
+#vistas .bot{min-height:42px;font-size:14.5px;margin-left:4px;white-space:nowrap}
+#cuartos{order:-1;margin:0 max(0px,calc(50% - 480px));flex:0 1 auto;display:flex;gap:6px;padding:6px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none}#cuartos::-webkit-scrollbar{display:none}
+#cuartos button{flex:none;width:98px;border-radius:9px;overflow:hidden;position:relative;height:64px;background:#8f8377 center/cover;scroll-snap-align:center}
+#cuartos button span{position:absolute;inset:auto 0 0;padding:14px 7px 4px;font-size:13.5px;font-weight:600;color:#fff;text-align:left;line-height:1.1;background:linear-gradient(#0000,#000b)}
+#cuartos button[aria-pressed=true]{outline:3px solid var(--madera);outline-offset:-1px}
+#hora{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 4px;flex:1 1 420px;max-width:640px!important}
+#hora output{font-weight:700;font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:92px}
+#hora small{font-size:13px;color:var(--suave);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#hora .r{flex:1;min-width:90px}
+
+#mini{position:absolute;left:12px;top:82px;padding:6px;line-height:0;border-radius:14px}#mini canvas{width:158px;height:176px;display:block;border-radius:9px;cursor:pointer}
+#ficha{position:absolute;left:12px;bottom:212px;max-width:300px;padding:12px 8px 14px 16px}#ficha b{font-size:16px;display:block;padding:8px 48px 2px 0}#ficha .ico{position:absolute;right:4px;top:4px}#ficha p{padding-right:10px;font-size:14.5px}#ficha .bot{margin-top:10px}
+#globo{position:absolute;left:0;top:0;padding:5px 11px 6px;font-size:14px;font-weight:600;pointer-events:none;white-space:nowrap;border-radius:9px;z-index:5}#globo span{font-weight:400;color:var(--suave)}
+#rotulos{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#rotulos div{position:absolute;left:0;top:0;white-space:nowrap;font-weight:600;font-size:13.5px;line-height:1.15;padding:4px 9px 5px;border-radius:8px;background:var(--papel);box-shadow:0 1px 5px #0004;will-change:transform}
+#rotulos div.c{text-align:center}#rotulos div.c small{display:block;font-weight:400;font-size:13px;color:var(--suave)}
+#rotulos div.p::after{content:"";position:absolute;left:50%;bottom:-12px;width:2px;height:12px;background:var(--papel);box-shadow:0 0 2px #0006}
+#pista{position:absolute;left:calc((100% - var(--pan))/2);top:84px;transform:translateX(-50%);padding:9px 16px;font-weight:500;text-align:center;max-width:min(520px,calc(100% - var(--pan) - 24px));pointer-events:none}
+
+#carga{position:absolute;inset:0;background:light-dark(#e9e2d8,#1b1714) center/cover;display:grid;place-items:end start;z-index:10;transition:opacity .7s}
+#carga.fuera{opacity:0;pointer-events:none}
+#carga .caja{margin:clamp(16px,5vw,56px);padding:24px 28px 26px;width:min(430px,calc(100% - 32px))}
+#carga h2{font-size:clamp(28px,4.2vw,40px);line-height:1.05;font-weight:700;margin-bottom:8px}
+#barra{height:8px;border-radius:4px;background:var(--linea);overflow:hidden;margin:16px 0 8px}#barra i{display:block;height:100%;width:3%;background:var(--madera);border-radius:4px;transition:width .2s}
+#galeria{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin-top:16px}#galeria img{width:100%;border-radius:10px;display:block}
+
+@media(max-width:1180px){#modos button{padding:0 11px}#marca h1{font-size:15px}}
+@media(max-width:980px){#marca h1{display:none}#marca{padding:12px 15px 13px}#marca p{color:var(--tinta);font-weight:600}}
+@media(max-width:860px){
+#modos{position:absolute;left:0;right:0;bottom:0;top:auto;border-radius:0;box-shadow:0 -1px 0 var(--linea);padding:3px 2px;justify-content:space-around;z-index:4}
+#modos button{flex:1;flex-direction:column;height:52px;gap:2px;font-size:13px;font-weight:600;padding:0;justify-content:center}#modos svg{display:block}
+#modos button[aria-pressed=true]{background:none;color:var(--madera)}
+#cab{inset:0;pointer-events:none}#marca{position:absolute;left:10px;top:10px}#herr{position:absolute;right:10px;top:10px}
+#panel{top:auto;left:0;right:0;bottom:58px;width:auto;height:min(46%,430px);border-radius:16px 16px 0 0;z-index:3}
+#abajo{left:8px;right:8px;bottom:66px}.conpanel #abajo{bottom:calc(min(46%,430px) + 66px)}.conpanel #cuartos,.conpanel #mini{display:none}
+#mini{top:66px;left:10px;padding:4px}#mini canvas{width:98px;height:109px}
+#cuartos button{width:84px;height:54px}#cuartos button span{font-size:13px;padding:12px 6px 3px}
+#ficha{left:8px;right:8px;max-width:none;bottom:236px}.conpanel #ficha{bottom:calc(min(46%,430px) + 130px)}
+#hora small{display:none}#pista{top:70px}}
+@media(max-width:430px){#vistas p{min-width:120px;font-size:14px}#hora output{min-width:84px;font-size:16px}#vistas .bot{padding:6px 10px}}
+@media(max-height:620px){#cuartos button{height:40px;width:auto;background-image:none!important;background:var(--papel2)}#cuartos button span{position:static;background:none;color:inherit;padding:0 12px}#mini{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body>
+<main id="app">
+  <canvas id="lienzo" tabindex="0" aria-label="Vista 3D del apartamento. Arrastra para mirar. Con las flechas o WASD caminas. Los botones de la pantalla hacen lo mismo."></canvas>
+  <div id="rotulos" aria-hidden="true"></div>
+  <div id="corte"></div>
+  <header id="cab">
+    <div id="marca" class="caja"><h1>Apartamento por dentro</h1><p id="donde">Sala</p></div>
+    <nav id="modos" class="caja" aria-label="Formas de ver el apartamento"></nav>
+    <div id="herr" class="caja"></div>
+  </header>
+  <div id="mini" class="caja" hidden><canvas width="316" height="352" aria-label="Plano: toca un lugar para caminar hasta allá"></canvas></div>
+  <aside id="panel" class="caja" aria-labelledby="titulo" hidden><header><h2 id="titulo"></h2><button class="ico" id="cierra" aria-label="Cerrar panel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header><div id="cuerpo"></div></aside>
+  <div id="ficha" class="caja" role="status" hidden></div>
+  <div id="abajo" hidden>
+    <div id="vistas" class="caja"></div>
+    <div id="cuartos" class="caja" aria-label="Espacios del apartamento" role="group"></div>
+    <div id="hora" class="caja"></div>
+  </div>
+  <div id="globo" class="caja" hidden></div>
+  <div id="pista" class="caja" hidden></div>
+  <div id="carga"><div class="caja"><h2>Apartamento por dentro</h2><p>Un recorrido en primera persona: sala, comedor, cocina, habitación, baño y balcón, con la luz real de cada hora.</p><div id="barra" role="progressbar" aria-label="Carga" aria-valuemin="0" aria-valuemax="100"><i></i></div><p id="aviso">Cargando el apartamento…</p></div></div>
+</main>
+<script type="module" src="./js/principal.js"></script>
+</body>
+</html>

@@ -1,0 +1,234 @@
+// Sombreadores: superficies con luz calculada + sol en vivo + reflejos, vidrio, mezcla de luces y revelado final.
+import * as THREE from 'three';
+import { GLSL_CIELO } from './cielo.js';
+
+const V2 = THREE.Vector2, V3 = THREE.Vector3, V4 = THREE.Vector4;
+
+// Valores compartidos por todos los materiales
+export const U = {
+  uLuz: { value: null }, uNodos: { value: null }, uSolDir: { value: new V3(-1, 1, 0) }, uSolE: { value: new V3() },
+  uSombra: { value: null }, uSombraM: { value: new THREE.Matrix4() }, uSombraP: { value: new V4(1 / 2048, .008, .0006, 0) }, uRadio: { value: 2.2 },
+  uZonas: { value: new V4(1, 1, 1, 1) },          // brillo interior, brillo exterior, sol interior, sol exterior
+  uRefE: { value: new V2(.3, 10) }, uCorte: { value: 99 }, uArcilla: { value: 0 }, uLux: { value: 0 }, uMin: { value: new V3() }, uJit: { value: 0 }, uSondaK: { value: 1 }, uTiempo: { value: 0 },
+};
+
+export const GLSL_NODO = `
+uniform highp sampler2D uNodos;
+mat4 nodo(float k){ int i = int(k + .5); if (i == 0) return mat4(1.); return mat4(texelFetch(uNodos, ivec2(0, i), 0), texelFetch(uNodos, ivec2(1, i), 0), texelFetch(uNodos, ivec2(2, i), 0), texelFetch(uNodos, ivec2(3, i), 0)); }`;
+
+const VERT = `
+attribute vec4 tinte; attribute vec2 luz; uniform vec2 uEsc;
+${GLSL_NODO}
+varying vec3 vP, vN, vC; varying vec2 vL, vU;
+invariant gl_Position;
+void main(){
+  mat4 m = nodo(tinte.a); vec4 w = m * vec4(position, 1.);
+  vP = w.xyz; vN = mat3(m) * normal; vC = tinte.rgb / 255.; vC *= vC; vL = luz * .99998474;
+  #ifdef CON_UV
+    vU = uv / uEsc;
+  #else
+    vU = vec2(0.);
+  #endif
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const COMUN = `
+#define ENVMAP_TYPE_CUBE_UV
+#define CUBEUV_TEXEL_WIDTH TEXEL_X
+#define CUBEUV_TEXEL_HEIGHT TEXEL_Y
+#define CUBEUV_MAX_MIP MIP_MAX
+#include <common>
+#include <cube_uv_reflection_fragment>
+uniform sampler2D uSonda; uniform vec3 uCaja0, uCaja1, uCajaP; uniform float uCajaSi, uSondaK, uExt, uRefS; uniform vec4 uZonas;
+uniform vec3 uSolDir, uSolE; uniform sampler2DShadow uSombra; uniform mat4 uSombraM; uniform vec4 uSombraP; uniform float uRadio, uJit, uCorte;
+float azarPix(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+float sombra(vec3 p, vec3 n){
+  if (uSombraP.w < .5) return 0.;
+  vec4 s = uSombraM * vec4(p + n * uSombraP.y, 1.); vec3 c = s.xyz * .5 + .5; c.z -= uSombraP.z;
+  if (c.x < 0. || c.y < 0. || c.x > 1. || c.y > 1. || c.z > 1.) return 1.;
+  float a = 6.2831853 * fract(azarPix(gl_FragCoord.xy) + uJit), r = 0.;
+  for (int i = 0; i < TOMAS_SOMBRA; i++) { float f = float(i) + .5, q = sqrt(f / float(TOMAS_SOMBRA)) * uRadio * uSombraP.x, t = f * 2.3999632 + a; r += texture(uSombra, vec3(c.xy + q * vec2(cos(t), sin(t)), c.z)); }
+  return r / float(TOMAS_SOMBRA);
+}
+vec3 reflejo(vec3 R, vec3 p, float rug){
+  if (uCajaSi > 1.5) {   // balcón: solo la fachada está cerca; lo demás queda lejos
+    if (R.x > .02 && p.x < -.24) { vec3 h = p + R * ((-.20 - p.x) / R.x); if (h.y < 3. && h.y > -.5 && h.z > -.6 && h.z < 9.) R = h - uCajaP; }
+  } else if (uCajaSi > .5 && all(greaterThan(p, uCaja0 - .15)) && all(lessThan(p, uCaja1 + .15))) {
+    vec3 q = clamp(p, uCaja0 + .01, uCaja1 - .01), i = 1. / (R + vec3(1e-5)), t = max((uCaja1 - q) * i, (uCaja0 - q) * i);
+    R = q + R * min(min(t.x, t.y), t.z) - uCajaP;
+  }
+  return textureCubeUV(uSonda, normalize(R), rug).rgb * uSondaK;
+}
+vec2 dfg(float r, float nv){ vec4 q = r * vec4(-1., -.0275, -.572, .022) + vec4(1., .0425, 1.04, -.04); float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; return vec2(-1.04, 1.04) * a + q.zw; }
+float brilloSol(vec3 n, vec3 v, vec3 l, float r){ vec3 h = normalize(v + l); float a = max(r * r, .0025), nh = max(dot(n, h), 0.), d = nh * nh * (a * a - 1.) + 1., lh = max(dot(l, h), .05); return min(a * a / (PI * d * d) * .25 / (lh * lh * (r + .5)), 60.); }
+`;
+
+const frag = () => `
+${COMUN}
+${GLSL_LUX}
+uniform float uLux; uniform vec3 uMin;
+uniform vec3 uCol, uEmi; uniform float uRug, uMet, uEsp, uVr, uNf, uArcilla, uTipo; uniform vec2 uRefE;
+uniform sampler2D uMapa, uNorm, uLuz;
+varying vec3 vP, vN, vC; varying vec2 vL, vU;
+void main(){
+  if (vP.y > uCorte) discard;
+  vec3 V = normalize(cameraPosition - vP), g = normalize(vN); float cara = gl_FrontFacing ? 1. : -1., Z = uExt > .5 ? uZonas.y : uZonas.x;
+  #ifndef HOJA
+    // al cortar los muros se ven macizos, no huecos: su interior y la losa que asoma entre ellos van de un solo color
+    if (uCorte < 90. && (cara < 0. && (uTipo > .5 || vP.y > uCorte - .45) || uTipo > 2.5 && g.y > .5)) { gl_FragColor = vec4(uLux > .5 ? vec3(.93, .92, .90) : vec3(.62, .66, .69) * uRefE.x * .45 * uZonas.x, 1.); return; }
+  #endif
+  #ifdef HOJA
+    g *= dot(g, V) < 0. ? -1. : 1.;
+  #else
+    g *= cara;
+  #endif
+  vec3 n = g, a = uCol * vC; float rug = uRug;
+  #ifdef CON_MAPA
+    vec3 tx = texture2D(uMapa, vU).rgb; a *= tx; rug = clamp(uRug * (1. + uVr * (.45 - sqrt(dot(tx, vec3(.33)))) * 1.6), .06, 1.);
+  #endif
+  #ifdef CON_NORMAL
+    vec3 q0 = dFdx(vP), q1 = dFdy(vP); vec2 s0 = dFdx(vU), s1 = dFdy(vU); vec3 q1p = cross(q1, g), q0p = cross(g, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float dt = max(dot(T, T), dot(B, B)), sc = dt == 0. ? 0. : inversesqrt(dt);
+    vec3 m = texture2D(uNorm, vU).xyz * 2. - 1.; m.xy *= uNf; n = normalize(T * (m.x * sc) + B * (m.y * sc) + g * m.z);
+  #endif
+  a = mix(a, vec3(.80, .79, .77) * (.72 + .42 * dot(a, vec3(.33))), uArcilla);
+  float met = uSondaK > 0. ? uMet * (1. - uArcilla) : 0., nv = clamp(dot(n, V), .02, 1.);
+  vec3 E = texture2D(uLuz, vL).rgb, Eb = E;
+  float ndl = dot(n, uSolDir), gdl = dot(g, uSolDir), so = 0.;
+  #ifdef CON_NORMAL
+    // el relieve también se nota con luz difusa: la sonda dice de dónde llega
+    vec3 ia = textureCubeUV(uSonda, n, 1.).rgb, ib = textureCubeUV(uSonda, g, 1.).rgb; E *= clamp(dot(ia, vec3(.33)) / max(dot(ib, vec3(.33)), 1e-5), .55, 1.7);
+  #endif
+  // maqueta de yeso: luz pareja de estudio para que se entienda la forma
+  float zs = uExt > .5 ? uZonas.w : uZonas.z; vec3 sol = uSolE;
+  if (uArcilla > .5) { E *= Z; zs *= Z * .5; Z = 1.; sol = mix(sol, vec3(dot(sol, vec3(.33))), .7); vec3 es = uMin * (.76 + .20 * n.y + .12 * n.x + .08 * n.z); E = max(mix(E, es, .60), es); }
+  else E = max(E, uMin * (.78 + .16 * n.y + .10 * n.x + .06 * n.z));   // caras que dan a los vecinos: solo se ven en la maqueta
+  #ifdef HOJA
+    if (uSombraP.w > .5) { so = sombra(vP, uSolDir); float f = abs(ndl); E += sol * zs * so * (ndl > 0. ? f : f * .55); }
+  #else
+    if (gdl > 0. && ndl > 0.) { so = sombra(vP, g); E += sol * zs * so * ndl; }
+  #endif
+  if (uLux > .5 && (uTipo > 1.5 || vP.x > 5.07 && vP.z > 4.96)) { gl_FragColor = vec4(vec3(.80, .79, .77) * (.86 + .14 * n.y), 1.); return; }   // por fuera, el edificio no entra en el mapa de luz
+  if (uLux > .5) { float lx = dot(E, vec3(.2126, .7152, .0722)) * 1000.; gl_FragColor = vec4(colorLux(lx) * (.80 + .20 * nv), 1.); return; }
+  vec3 f0 = mix(vec3(.04 * uEsp), a, met); vec2 ab = dfg(rug, nv); vec3 fs = f0 * ab.x + min(uEsp, 1.) * ab.y;
+  vec3 L = a * (1. - met) * (1. - fs) * E / PI;
+  float oc = clamp(dot(Eb, vec3(.25, .65, .1)) / uRefS * 1.5 + .06, 0., 1.);
+  vec3 R = reflect(-V, n); R = normalize(mix(R, n, rug * rug * .6)); if (dot(R, g) < 0.) R -= 1.02 * dot(R, g) * g;
+  vec3 Rf = reflejo(R, vP, rug) * fs * oc * (1. - uArcilla * .7);
+  #ifndef HOJA
+    if (so > 0.) L += uSolE * zs * so * ndl * brilloSol(n, V, uSolDir, rug) * f0 * (1. - uArcilla);
+  #endif
+  #ifdef TERCIOPELO
+    L += a * E * pow(1. - nv, 3.5) * .16;
+  #endif
+  L += uEmi
+  #ifdef EMITE_MAPA
+    * pow(texture2D(uMapa, vU).rgb, vec3(1.15))
+  #endif
+  ;
+  gl_FragColor = vec4(min(L * Z + Rf, vec3(400.)), 1.);
+}`;
+
+// Escala de colores para el mapa de lux (10 a 100.000 lux, logarítmica)
+export const PALETA = [[.2777273, .0054073, .3340998], [.1050930, 1.4046135, 1.3845902], [-.3308618, .2148476, .0950952], [-4.6342305, -5.7991010, -19.3324410], [6.2282699, 14.1799334, 56.6905526], [4.7763850, -13.7451454, -65.3530326], [-5.4354559, 4.6458526, 26.3124352]];
+export const colorLux = lx => { const t = Math.max(0, Math.min(1, Math.log10(Math.max(lx, 1) / 10) / 4)); return [0, 1, 2].map(c => { let v = 0; for (let i = 6; i >= 0; i--) v = v * t + PALETA[i][c]; return Math.max(0, Math.min(1, v)); }); };
+const GLSL_LUX = `vec3 colorLux(float lx){ float t = clamp(log2(max(lx, 1.) / 10.) / 13.28771, 0., 1.); return clamp(${PALETA.map((c, i) => `vec3(${c.map(v => v.toFixed(7)).join(', ')})${i < 6 ? ' + t * (' : ''}`).join('')}${')'.repeat(6)}, 0., 1.); }`;
+
+const VIDRIO = `
+${COMUN}
+uniform vec3 uTinte; uniform float uDens, uLux, uCanto; varying vec3 vP, vN, vC; varying vec2 vL, vU;
+void main(){
+  if (vP.y > uCorte) discard;
+  vec3 V = normalize(cameraPosition - vP), n = normalize(vN); n *= dot(n, V) < 0. ? -1. : 1.;
+  if (uLux > .5) discard;
+  float nv = clamp(dot(n, V), 0., 1.), F = .04 + .96 * pow(1. - nv, 5.); F = 2. * F / (1. + F);
+  vec3 L = reflejo(reflect(-V, n), vP, uCanto > .5 && abs(vN.x) < .5 ? .7 : .03) * F;   // el canto de la baranda es angosto: con reflejo nítido estiraría una sola luz de la calle
+  float so = uSombraP.w > .5 ? 1. : 0.; vec3 h = normalize(V + uSolDir);
+  L += uSolE * (uExt > .5 ? uZonas.w * uZonas.y : uZonas.z) * so * step(0., dot(n, uSolDir)) * smoothstep(.9996, .99995, dot(n, h)) * F * 12.;
+  float a = clamp(uDens / max(nv, .25), 0., .6);
+  gl_FragColor = vec4(min(L, vec3(60.)) + uTinte * a * .0, 1. - (1. - a) * (1. - F));
+}`;
+
+const ESPEJO = `
+uniform sampler2D uImagen; uniform mat4 uTexM; uniform float uCorte, uLux; varying vec3 vP, vN, vC; varying vec2 vL, vU;
+void main(){ if (vP.y > uCorte) discard; if (uLux > .5) { gl_FragColor = vec4(vec3(.5), 1.); return; } vec4 q = uTexM * vec4(vP, 1.); gl_FragColor = vec4(texture2D(uImagen, q.xy / q.w).rgb * vec3(.90, .93, .92), 1.); }`;
+
+const VACIO = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); VACIO.needsUpdate = true;
+
+export class Materiales {
+  constructor(J, cal) { this.J = J; this.cal = cal; this.lista = []; this.sondas = J.sondas.map((s, i) => ({ uSonda: { value: VACIO }, uCaja0: { value: new V3() }, uCaja1: { value: new V3() }, uCajaP: { value: new V3() }, uCajaSi: { value: 0 }, uRefS: { value: 1 }, uExt: { value: s === 'balcon' ? 1 : 0 } })); this.emision = {}; this.tex = {}; }
+  defines(t) { const mip = Math.log2(this.cal.sonda * 4) - 2; return { TEXEL_X: (1 / (3 * Math.max(2 ** mip, 112))).toFixed(9), TEXEL_Y: (1 / (this.cal.sonda * 4)).toFixed(9), MIP_MAX: mip.toFixed(1), TOMAS_SOMBRA: this.cal.tomas, ...t }; }
+  crea(g, lin) {
+    const m = this.J.materiales[g.m], so = this.sondas[g.s], c = lin(m.col || '#ffffff');
+    if (g.m === 'lux') return null;
+    if (g.m.startsWith('vidrio')) {
+      const d = { vidrio: .035, vidrio_baranda: .08, vidrio_mesa: .16, vidrio_ducha: .05, vidrio_obj: .12 }[g.m];
+      return new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: VIDRIO, defines: this.defines({}), uniforms: { ...U, ...so, uEsc: { value: new V2(1, 1) }, uTinte: { value: new V3(...c) }, uDens: { value: d }, uCanto: { value: g.m === 'vidrio_baranda' ? 1 : 0 } }, transparent: true, forceSinglePass: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
+    }
+    if (g.m === 'espejo') return new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: ESPEJO, uniforms: { ...U, uEsc: { value: new V2(1, 1) }, uImagen: { value: VACIO }, uTexM: { value: new THREE.Matrix4() } } });
+    const d = {}; if (m.tex) d.CON_MAPA = 1; if (m.nor && !this.cal.ligero) d.CON_NORMAL = 1; if (m.tex || m.nor) d.CON_UV = 1; if (m.hoja) d.HOJA = 1; if (g.m === 'pantalla') d.EMITE_MAPA = 1;
+    if (['tela', 'lino', 'lona', 'alfombra', 'toalla', 'toalla_lisa', 'felino'].includes(g.m)) d.TERCIOPELO = 1;
+    const e = this.emision[g.m] ||= { value: new V3() };
+    const M = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag(), defines: this.defines(d), side: THREE.DoubleSide,
+      uniforms: { ...U, ...so, uEsc: { value: new V2(...(m.esc || [1, 1])) }, uCol: { value: new V3(...c) }, uEmi: e, uRug: { value: m.rug }, uMet: { value: m.met || 0 }, uEsp: { value: m.esp ?? 1 }, uVr: { value: m.vr || 0 }, uNf: { value: m.nf || 0 }, uTipo: { value: g.z === 'losa' ? 3 : g.z === 'corredor' || g.m === 'fachada' || g.m === 'corte' ? 2 : g.m === 'muro' || g.m === 'azulejo' ? 1 : 0 }, uMapa: this.tex[m.tex] ||= { value: VACIO }, uNorm: this.tex[m.nor] ||= { value: VACIO } } });
+    this.lista.push(M); return M;
+  }
+}
+
+// ------------------------------------------------------------------ profundidad para la sombra del sol
+export const matSombra = () => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uNodos: U.uNodos },
+  vertexShader: `attribute vec4 tinte; ${GLSL_NODO} void main(){ gl_Position = projectionMatrix * viewMatrix * nodo(tinte.a) * vec4(position, 1.); }`, fragmentShader: 'void main(){ gl_FragColor = vec4(1.); }' });
+
+// Solo profundidad: se dibuja antes que el color para no calcular la luz de lo que queda tapado
+export const matProfundidad = corte => new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 4, uniforms: { uNodos: U.uNodos, uCorte: U.uCorte },
+  vertexShader: `attribute vec4 tinte; ${GLSL_NODO} varying float vY; invariant gl_Position; void main(){ mat4 m = nodo(tinte.a); vec4 w = m * vec4(position, 1.); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: corte ? 'uniform float uCorte; varying float vY; void main(){ if (vY > uCorte) discard; gl_FragColor = vec4(1.); }' : 'void main(){ gl_FragColor = vec4(1.); }' });
+
+// ------------------------------------------------------------------ pases de pantalla completa
+export const VPASE = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+export function pase(frag, uniforms, extra = {}) { return new THREE.ShaderMaterial({ vertexShader: VPASE, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false, ...extra }); }
+
+// Cada lámina guarda un cociente contra su referencia (promedio de los canales), en raíz cúbica y con escala por bloques de 4
+const DEC = 'float es(float c){ return exp2(floor(c * 255. + .5) / 8. - 20.); } vec3 dec(sampler2D t, sampler2D e, ivec2 p){ vec3 c = texelFetch(t, p, 0).rgb; return c * c * c * es(texelFetch(e, p / 4, 0).r); }';
+export const F_LAMPARAS = `uniform sampler2D uT, uE, uR, uRE; uniform vec3 uL[9]; ${DEC}
+void main(){ ivec2 p = ivec2(gl_FragCoord.xy); vec3 s = vec3(0.);
+  for (int i = 0; i < 9; i++) { if (uL[i].x + uL[i].y <= 0.) continue; ivec2 q = p + ivec2(i % 3, i / 3) * 1024; s += dec(uT, uE, q) * uL[i]; }
+  gl_FragColor = vec4(s * dec(uR, uRE, p) * .001, 1.); }`;
+export const F_SOL = `uniform sampler2D uT0, uT1, uT2, uT3, uE, uR, uRE; uniform vec4 uI, uP; uniform vec3 uS; ${DEC}
+vec3 una(int i, ivec2 p){ int h = i / 16, t = i % 16; ivec2 q = p + ivec2(t % 4, t / 4) * 512; vec3 c = h == 0 ? texelFetch(uT0, q, 0).rgb : h == 1 ? texelFetch(uT1, q, 0).rgb : h == 2 ? texelFetch(uT2, q, 0).rgb : texelFetch(uT3, q, 0).rgb; return c * c * c * es(texelFetch(uE, q / 4 + ivec2(h % 2, h / 2) * 512, 0).r); }
+void main(){ ivec2 p = ivec2(gl_FragCoord.xy); vec3 s = vec3(0.); for (int k = 0; k < 4; k++) if (uP[k] > .001) s += una(int(uI[k] + .5), p) * uP[k]; gl_FragColor = vec4(s * dec(uR, uRE, p) * uS, 1.); }`;
+export const F_MEZCLA = `uniform sampler2D uC0, uC1, uC2, uAb, uE, uR, uRE, uLamp, uSolI; uniform vec3 uZ0, uZ1, uZ2, uZA; uniform float uF; varying vec2 vUv; ${DEC}
+vec3 lee(ivec2 p){ vec4 k = texelFetch(uE, p / 4, 0); vec3 s = vec3(0.), c;
+  if (uZ0.y + uZ1.y > 0.) { c = texelFetch(uC0, p, 0).rgb; s += c * c * c * es(k.r) * uZ0; c = texelFetch(uC1, p, 0).rgb; s += c * c * c * es(k.g) * uZ1; c = texelFetch(uC2, p, 0).rgb; s += c * c * c * es(k.b) * uZ2; s *= dec(uR, uRE, p); }
+  if (uZA.y > 0.) { c = texelFetch(uAb, p, 0).rgb; s += c * c * c * es(k.a) * uZA; }
+  return s; }
+void main(){ ivec2 p = ivec2(gl_FragCoord.xy); vec3 s;
+  if (uF > 1.5) { p *= 2; s = (lee(p) + lee(p + ivec2(1, 0)) + lee(p + ivec2(0, 1)) + lee(p + ivec2(1, 1))) * .25; } else s = lee(p);
+  gl_FragColor = vec4(s + texture2D(uLamp, vUv).rgb + texture2D(uSolI, vUv).rgb, 1.); }`;
+
+export const F_BAJA = `uniform sampler2D uT; uniform vec2 uPx; uniform float uPrim; varying vec2 vUv;
+vec3 t(vec2 o){ vec3 c = min(texture2D(uT, vUv + o * uPx).rgb, vec3(60.)); return c; } vec3 k(vec3 c){ return uPrim > .5 ? c / (1. + max(c.r, max(c.g, c.b)) * .25) : c; }
+void main(){ vec3 a = k(t(vec2(-1., -1.))) + k(t(vec2(1., -1.))) + k(t(vec2(-1., 1.))) + k(t(vec2(1., 1.))), b = k(t(vec2(0., 0.))), c = k(t(vec2(-2., 0.))) + k(t(vec2(2., 0.))) + k(t(vec2(0., -2.))) + k(t(vec2(0., 2.))), d = k(t(vec2(-2., -2.))) + k(t(vec2(2., -2.))) + k(t(vec2(-2., 2.))) + k(t(vec2(2., 2.)));
+  gl_FragColor = vec4(a * .125 + b * .125 + c * .0625 + d * .03125, 1.); }`;
+export const F_SUBE = `uniform sampler2D uT, uB; uniform vec2 uPx; uniform float uK; varying vec2 vUv;
+void main(){ vec3 s = vec3(0.); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) s += texture2D(uT, vUv + vec2(i, j) * uPx).rgb * float((2 - abs(i)) * (2 - abs(j))); gl_FragColor = vec4(mix(texture2D(uB, vUv).rgb, s / 16., uK), 1.); }`;
+
+export const F_FINAL = `uniform sampler2D uT, uB; uniform vec3 uGan; uniform float uExpo, uBrillo, uSat, uCon, uVin, uPlano; varying vec2 vUv;
+vec3 contraste(vec3 x){ vec3 a = x * x, b = a * a; return 15.5 * b * a - 40.14 * b * x + 31.96 * b - 6.868 * a * x + .4298 * a + .1191 * x - .00232; }
+vec3 agx(vec3 c){
+  c = mat3(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104) * c;
+  c = contraste((clamp(log2(max(c, 1e-10)), -12.47393, 4.026069) + 12.47393) / 16.5);
+  float l = dot(c, vec3(.2126, .7152, .0722)); c = pow(max(c, 0.), vec3(uCon)); c = l + uSat * (c - l);
+  c = mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116) * c;
+  return clamp(c, 0., 1.);
+}
+void main(){
+  if (uPlano > .5) { gl_FragColor = vec4(clamp(texture2D(uT, vUv).rgb, 0., 1.), 1.); return; }
+  vec3 c = mix(texture2D(uT, vUv).rgb, texture2D(uB, vUv).rgb, uBrillo) * uExpo * uGan;
+  vec2 q = vUv - .5; c *= 1. - uVin * dot(q, q);
+  gl_FragColor = vec4(agx(c), 1.);
+}`;
+export const F_PONE = `uniform sampler2D uT; varying vec2 vUv; float az(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){ vec3 c = texture2D(uT, vUv).rgb; gl_FragColor = vec4(c + (az(gl_FragCoord.xy) - .5) / 255., 1.); }`;
+export const F_SUMA = `uniform sampler2D uT; uniform float uA; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(uT, vUv).rgb, uA); }`;
+
+export { GLSL_CIELO, VERT, VACIO };
