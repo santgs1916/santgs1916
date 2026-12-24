@@ -12,7 +12,7 @@ const suerte = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 
 const COMUN = `
 ${GLSL_DOMO}
 ${GLSL_PANO}
-uniform vec3 uSolE, uPiso; uniform float uNoche, uBruma, uSolSi, uPrende, uAlfaD, uT, uMipI; uniform vec4 uZonas; uniform highp sampler2DShadow uSombraE, uSombraL; uniform mat4 uSombraEM, uSombraLM; uniform sampler2D uRuido;
+uniform vec3 uSolE, uPiso; uniform float uNoche, uVelo, uBruma, uSolSi, uPrende, uAlfaD, uT, uMipI; uniform vec4 uZonas; uniform highp sampler2DShadow uSombraE, uSombraL; uniform mat4 uSombraEM, uSombraLM; uniform sampler2D uRuido;
 float azar(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float azP(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 float sombraE(vec3 p, vec3 n){
@@ -22,7 +22,7 @@ float sombraE(vec3 p, vec3 n){
 // luz del cielo que recibe una cara: el pedazo de panorámica hacia donde mira, muy borroso
 vec3 cieloE(vec3 n){ return textureLod(uPano, aPano(normalize(n + vec3(0., .5, 0.))), uMipI).rgb * 3.1416; }
 vec3 luzE(vec3 n, float so){ return mix(uPiso, cieloE(n), .5 + .5 * n.y) + uSolE * max(dot(n, uSolDir), 0.) * so; }
-vec3 brumaE(vec3 L, vec3 p){ vec3 d = p - cameraPosition; float t = length(d); d /= t; float f = 1. - exp(-t * uBruma); vec3 h = textureLod(uPano, aPano(vec3(d.x, max(d.y, .02), d.z)), 5.).rgb * .85; return mix(L, h, f); }
+vec3 brumaE(vec3 L, vec3 p){ vec3 d = p - cameraPosition; float t = length(d); d /= t; float f = 1. - exp(-t * uBruma); vec3 h = textureLod(uPano, aPano(vec3(d.x, max(d.y, .02), d.z)), 5.).rgb * uVelo; return mix(L, h, f); }
 void fin(vec3 L, vec3 p){ gl_FragColor = vec4(min(brumaE(L, p) * uZonas.y, vec3(300.)), uAlfaD > .5 ? 60. : 1.); }
 `;
 
@@ -102,7 +102,7 @@ export class Exterior {
     const [pw, ph] = alta ? [1536, 512] : this.ligero ? [768, 256] : [1280, 448], f = (w, h, o) => motor.f(w, h, o); this.pw = pw; this.ph = ph; this.rtB = f(320, 112); this.rtF = f(pw, ph); this.rtP = f(pw, ph, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     for (const r of [this.rtB, this.rtF, this.rtP]) r.texture.wrapS = THREE.ClampToEdgeWrapping;
     const az = azarTex(), v = (x = 0, y = 0, z = 0) => ({ value: new V3(x, y, z) }), n = (x = 0) => ({ value: x });
-    this.u = { uCieloT: { value: cielo.tex }, uPano: { value: this.rtP.texture }, uAzar: { value: az }, uRuido: { value: ruidoTex() }, uSolDir: U.uSolDir, uSolE: v(), uSolCol: v(), uSolN: v(), uSolC: v(), uNube: { value: new THREE.Vector4(.2, 0, .3, 0) }, uTn: n(), uPasos: { value: new THREE.Vector2(44, 5) }, uNoche: n(), uPrende: n(.4), uZonas: U.uZonas, uAlfaD: U.uAlfaD, uT: n(), uMipI: n(Math.log2(ph) - 3.2), uPiso: v(), uBruma: n(1 / 12000), uSolSi: n(), uSombraE: { value: this.rtE.depthTexture }, uSombraL: { value: this.rtL.depthTexture }, uSombraEM: { value: new THREE.Matrix4() }, uSombraLM: { value: new THREE.Matrix4() }, uResp: v(.00060, .00042, .00034), uLunaDir: v(-1, .5, 0), uLuna: n(1), uLunaL: { value: new THREE.Vector4() } };
+    this.u = { uCieloT: { value: cielo.tex }, uPano: { value: this.rtP.texture }, uAzar: { value: az }, uRuido: { value: ruidoTex() }, uSolDir: U.uSolDir, uSolE: v(), uSolCol: v(), uSolN: v(), uSolC: v(), uNube: { value: new THREE.Vector4(.2, 0, .3, 0) }, uTn: n(), uPasos: { value: new THREE.Vector2(44, 5) }, uNoche: n(), uVelo: n(.85), uPrende: n(.4), uZonas: U.uZonas, uAlfaD: U.uAlfaD, uT: n(), uMipI: n(Math.log2(ph) - 3.2), uPiso: v(), uBruma: n(1 / 12000), uSolSi: n(), uSombraE: { value: this.rtE.depthTexture }, uSombraL: { value: this.rtL.depthTexture }, uSombraEM: { value: new THREE.Matrix4() }, uSombraLM: { value: new THREE.Matrix4() }, uResp: v(.00060, .00042, .00034), uLunaDir: v(-1, .5, 0), uLuna: n(1), uLunaL: { value: new THREE.Vector4() } };
     this.pPano = new THREE.ShaderMaterial({ vertexShader: VPASE, fragmentShader: F_PANO, uniforms: this.u, depthTest: false, depthWrite: false });
     this.pUne = new THREE.ShaderMaterial({ vertexShader: VPASE, uniforms: { uA: { value: this.rtB.texture }, uB: { value: this.rtF.texture }, uK: n() }, depthTest: false, depthWrite: false, fragmentShader: `uniform sampler2D uA, uB; uniform float uK; varying vec2 vUv;
 vec4 cub(sampler2D t, vec2 u){ vec2 z = vec2(textureSize(t, 0)), p = u * z - .5, i = floor(p), f = p - i, w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (1.5 * f - 2.5), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f), w = w1 + w2, o = w2 / w; vec2 a = (i - .5) / z, b = (i + .5 + o) / z, c = (i + 2.5) / z;
@@ -128,7 +128,7 @@ void main(){ vec4 c = uK < .999 ? cub(uA, vUv) : vec4(0.); if (uK > .001) c = mi
 
   actualiza(r, nube, gris, hora, dia, solK = 1) {
     const u = this.u, el = r.el; u.uSolCol.value.set(...r.sol); u.uSolE.value.set(...r.sol); u.uSolN.value.set(...this.cielo.solEn(el, 2.1).map(v => v * solK)); u.uSolC.value.set(...this.cielo.solEn(el, 9).map(v => v * solK)); u.uNube.value.set(nube, gris, .25 + .5 * nube, 0); u.uTn.value = hora * 1.35 + dia * 2.7;
-    const nc = u.uNoche.value = sube(1.5, -6.5, el); u.uSolSi.value = r.sol[0] > .05 && el > .2 ? 1 : 0; u.uPiso.value.set(...r.horizontal.map((v, i) => v * [.13, .15, .15][i] + nc * [.0006, .00045, .00032][i])); u.uBruma.value = (1 + gris * 1.6) / 14500;
+    const nc = u.uNoche.value = sube(1.5, -6.5, el); u.uSolSi.value = r.sol[0] > .05 && el > .2 ? 1 : 0; u.uPiso.value.set(...r.horizontal.map((v, i) => v * [.13, .15, .15][i] + nc * [.0006, .00045, .00032][i])); u.uBruma.value = (1 + gris * 1.6) / 14500; u.uVelo.value = .85 - .33 * sube(10, 1, el) * sube(-9, -4, el);   // a contraluz el velo de la bruma se comería las torres
     const h = (hora + 24) % 24, P = [[0, .20], [1, .13], [3, .06], [5, .08], [6.2, .22], [8, .14], [17, .22], [19, .42], [21, .50], [22.5, .38], [24, .20]]; let i = 0; while (P[i + 1][0] < h) i++; u.uPrende.value = P[i][1] + (P[i + 1][1] - P[i][1]) * (h - P[i][0]) / (P[i + 1][0] - P[i][0]);
     // la luna sigue al sol con unas horas de retraso: al anochecer queda creciente sobre el occidente
     const m = posicionSol(dia, hora - 4.2, miami(dia)), az = (m.az - MIAMI.rumbo) * RAD, e = m.el * RAD; u.uLunaDir.value.set(-Math.cos(az) * Math.cos(e), Math.sin(e), -Math.sin(az) * Math.cos(e)); u.uLuna.value = sube(-1, 4, m.el) * (1 - gris); u.uLunaL.value.set(.00008, .000076, .000068, nc * u.uLuna.value);

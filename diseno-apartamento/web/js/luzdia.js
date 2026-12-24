@@ -67,7 +67,7 @@ export class LuzDia {
     x *= 1 - .26 * this.noche * (abierto ? .3 : 1);
     // con el sol en el horizonte se expone para el cielo, no para la sala: por eso los colores salen tan intensos
     const oca = sube(9, 1.5, this.r.el) * sube(-9, -3, this.r.el); this.ocaso = oca; U.uBar.value = .55 * (1 - .9 * Math.max(oca, this.noche)); x *= 1 - (abierto ? 0 : cuarto === 'balcon' ? .55 : .26) * oca;
-    const s = luma(c), nat = cuarto === 'balcon' ? 1 : Math.min(1, luma((this.tabla[cuarto] || this.tabla.sala).nat) / Math.max(1e-5, s)), wb = (.50 - .06 * nat) * (1 - .55 * sube(12, 2, this.r.el) * sube(-9, -3, this.r.el)); return { x, g: c.map(v => Math.max(.5, Math.min(2.0, (s / Math.max(1e-6, v)) ** wb))) };
+    const s = luma(c), nat = cuarto === 'balcon' ? 1 : Math.min(1, luma((this.tabla[cuarto] || this.tabla.sala).nat) / Math.max(1e-5, s)), wb = (.50 - .06 * nat) * (1 - (cuarto === 'balcon' || abierto ? .97 : .62) * sube(14, 3, this.r.el) * sube(-10, -5, this.r.el)); return { x, g: c.map(v => Math.max(.5, Math.min(2.0, (s / Math.max(1e-6, v)) ** wb))) };
   }
   // Acerca la exposición al objetivo; devuelve verdadero mientras cambia
   adapta(dt, cuarto, abierto, ya = false) {
