@@ -29,7 +29,7 @@ export class LuzDia {
     this.J = J; this.motor = motor; this.ext = exterior; this.cielo = cielo; this.cielo2 = new Cielo(cielo.atm); const G = J.grupos_luz;
     // lam: cuánto debe quedar prendida cada luz · ve: cuánto va prendida en este instante (suben y bajan suave)
     this.e = { dia: 80, hora: 18.4, tiempo: 'despejado', lam: Object.fromEntries(G.map(g => [g, g === 'corredor' ? 1 : 0])), color: { tv_sala: 'calido', tv_hab: 'calido', cocina_led: 'calido' } }; this.ve = Object.fromEntries(G.map(g => [g, 0])); this.pantalla = { sala: [.5, .7, 1], hab: [.5, .7, 1] };
-    this.expo = 1; this.gan = [1, 1, 1]; this.medido = 0;
+    this.expo = 1; this.gan = [1, 1, 1]; this.medido = 0; this.taller = false;   // taller: la maqueta oscura de las instalaciones, siempre de noche y con la misma exposición
   }
   sol(hora = this.e.hora, dia = this.e.dia) { const s = posicionSol(dia, hora, miami(dia)); return { el: s.el, az: s.az, rel: ((s.az - MIAMI.rumbo + 540) % 360) - 180 }; }
   dias(dia = this.e.dia) { return amanecer(dia, miami(dia)); }
@@ -48,7 +48,7 @@ export class LuzDia {
   atenua(dt) { let m = false; const V = this.ve, L = this.e.lam; for (const g in V) { const d = L[g] - V[g]; if (Math.abs(d) < .004) { if (V[g] !== L[g]) { V[g] = L[g]; m = true; } continue; } V[g] += d * (1 - Math.exp(-dt / (d > 0 ? .10 : .16))); m = true; } return m; }
   // Recalcula cielo y luces y las manda al motor. rapido = a media resolución, mientras algo cambia
   aplica(rapido = false, soloLuces = false) {
-    const e = this.e, W = TIEMPOS[e.tiempo], r = this.r = soloLuces && this.r ? this.r : this.calcula(e.hora, e.dia, false); if (!soloLuces) { this.cielo.sube(); this.ext.actualiza(r, W.nube, W.gris, e.hora, e.dia, W.sol); }
+    const e = this.e, W = TIEMPOS[e.tiempo], h = this.taller ? 23 : e.hora, r = this.r = soloLuces && this.r ? this.r : this.calcula(h, e.dia, false); if (!soloLuces) { this.cielo.sube(); this.ext.actualiza(r, W.nube, W.gris, h, e.dia, W.sol); }
     const lam = this.J.grupos_luz.map(g => this.ve[g] ? this.color(g).map(v => v * this.ve[g]) : [0, 0, 0]), em = {}; this.J.grupos_luz.forEach((g, i) => em['led_' + g] = lam[i].map(v => v * LUCES[g].k * (.35 + .65 * Math.min(1, this.ve[g]))));
     this.tabla = Object.fromEntries(CUARTOS_LUZ.map(([k]) => [k, this.cuarto(k)])); const T = this.tabla, t = q => luma(q.nat) + luma(q.lam), a = T.sala, b = T.habitacion, Ein = Math.max(.004, (t(a) + t(b)) / 2), nat = Math.max(1e-5, (luma(a.nat) + luma(b.nat)) / 2), Eex = Math.max(1e-4, luma(r.horizontal));
     // la cámara de los ojos: afuera hay cientos de veces más luz que adentro, y aun así se ven los dos
@@ -60,7 +60,7 @@ export class LuzDia {
   }
   // Exposición deseada según el cuarto donde está el observador
   objetivo(cuarto, abierto) {
-    let E, c; if (abierto) { c = this.r.difusa.map((v, i) => v * .72 + this.r.sol[i] * U.uZonas.value.z * .10 + this.tabla.sala.lam[i]); E = luma(c); }
+    if (this.taller) return { x: 9, g: [1, 1, 1] }; let E, c; if (abierto) { c = this.r.difusa.map((v, i) => v * .72 + this.r.sol[i] * U.uZonas.value.z * .10 + this.tabla.sala.lam[i]); E = luma(c); }
     else { const q = this.tabla[cuarto] || this.tabla.sala, af = cuarto === 'balcon', k = af ? this.k : 1; c = q.nat.map((v, i) => (v + (af ? q.dir * this.r.sol[i] / Math.max(1e-4, luma(this.r.sol)) * .6 : 0) + q.lam[i]) * k); E = luma(c) + (cuarto === 'balcon' ? 0 : Math.min(q.dir, luma(q.nat)) * .15); }
     const adap = v => 3.3 / (Math.max(v, .0014) ** .9), base = adap(E); let x = base; if (this.medido > 0) x = Math.max(base / 3.2, Math.min(base * 2.4, base ** .35 * adap(this.medido * 6.0) ** .65));
     // de noche la imagen queda un poco más oscura que de día: así se siente de noche

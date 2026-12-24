@@ -22,7 +22,8 @@ export class Piezas {
   }
   // Abre respetando lo que estorba y lo que tiene que estar abierto antes
   abre(id) { const q = this.J.nodos[this.ix[id]]; let e = 0; for (const a of q.anti) if (this.abierta(a)) { this.cierra(a); e = .55; } for (const r of q.req || []) if (!this.abierta(r)) { this.abre(r); e = Math.max(e, .7); } this.mueve(id, 1, e); }
-  cierra(id) { const q = this.J.nodos[this.ix[id]]; let e = 0; for (const h of q.hijos) if (this.abierta(h)) { this.cierra(h); e = .6; } this.mueve(id, 0, e); }
+  cierra(id) { const q = this.J.nodos[this.ix[id]]; let e = 0; for (const h of q.hijos) if (!h.startsWith('brk_') && this.abierta(h)) { this.cierra(h); e = .6; }   // cerrar la puerta del tablero no baja los breakers
+    this.mueve(id, 0, e); }
   cambia(id) { this.abierta(id) ? this.cierra(id) : this.abre(id); return this.abierta(id); }
   // «todo»: abre lo que cabe abierto al mismo tiempo; de dos que se estorban gana la primera
   todo(si, filtro = () => true) { const L = this.J.nodos.filter(filtro); if (!si) { for (const q of L) if (this.abierta(q.id)) this.cierra(q.id); return; } const ya = new Set(); for (const q of [...L].sort((a, b) => (a.req ? 1 : 0) - (b.req ? 1 : 0))) { if (q.anti.some(a => ya.has(a) || (this.abierta(a) && !filtro(this.J.nodos[this.ix[a]])))) continue; if (q.req?.some(r => !ya.has(r) && !this.abierta(r))) continue; ya.add(q.id); } let k = 0; for (const id of ya) if (!this.abierta(id)) { const q = this.J.nodos[this.ix[id]]; for (const a of q.anti) if (this.abierta(a)) this.cierra(a); this.mueve(id, 1, .04 * k++ + (q.req ? .7 : 0)); } }

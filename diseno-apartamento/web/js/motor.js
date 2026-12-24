@@ -80,13 +80,14 @@ export class Motor {
     const J = this.J, n = J.piezas.length, L = this.lo = new Float32Array(n * 3), H = this.hi = new Float32Array(n * 3), m = new THREE.Matrix4(), v = V(0, 0, 0), T = J.nodos.map(q => [0, .25, .5, .75, 1].map(t => posa(q, t, new THREE.Matrix4()))); this.i0 = new Int32Array(n); this.ni = new Int32Array(n);
     J.piezas.forEach(([, i0, nt, k, , , ...b], i) => { this.i0[i] = i0 * 3; this.ni[i] = nt * 3; if (!k) { for (let c = 0; c < 3; c++) { L[i * 3 + c] = b[c] - .002; H[i * 3 + c] = b[c + 3] + .002; } return; } for (let c = 0; c < 3; c++) { L[i * 3 + c] = 1e9; H[i * 3 + c] = -1e9; } for (const M of T[k - 1]) for (let q = 0; q < 8; q++) { v.set(b[q & 1 ? 3 : 0], b[q & 2 ? 4 : 1], b[q & 4 ? 5 : 2]).applyMatrix4(M); for (let c = 0; c < 3; c++) { const x = v.getComponent(c); L[i * 3 + c] = Math.min(L[i * 3 + c], x - .03); H[i * 3 + c] = Math.max(H[i * 3 + c], x + .03); } } });
     this.guarda = new Array(n).fill(null); for (const k in J.guardadas) this.guarda[+k] = J.guardadas[k]; this.apertura = new Float32Array(J.nodos.length); this.reposo = new Float32Array(J.nodos.length); J.nodos.forEach((q, i) => { this.apertura[i] = this.reposo[i] = q.ini || 0; });
-    this.memoria = new Map(); const c = J.celdas; c.rb = c.n + 7 >> 3;
+    this.memoria = new Map(); const c = J.celdas; c.rb = c.n + 7 >> 3; const F = new Map(); J.piezas.forEach((p, i) => { if (p[4]) { const q = F.get(p[4]) || F.set(p[4], [[], []]).get(p[4]); q[0].push(i); if (Math.max(p[9] - p[6], p[10] - p[7], p[11] - p[8]) < .12) q[1].push(i); } }); this.chicas = [...F.values()].filter(q => q[1].length && q[0].length > 1);
   }
   // Piezas que se alcanzan a ver desde un punto (según la celda de 60 cm donde cae y sus vecinas). null = fuera del apartamento
+  // Lo muy pequeño se pierde en ese cálculo: se muestra siempre que se vea algo de su mismo objeto
   desde(x, z) {
     const c = this.J.celdas, i = Math.floor((x - c.x0) / c.lado), j = Math.floor((z - c.z0) / c.lado); if (i < 0 || j < 0 || i >= c.w || j >= c.h) return null; const k = j * c.w + i; let r = this.memoria.get(k); if (r !== undefined) return r;
     const L = []; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const u = i + a, w = j + b; if (u < 0 || w < 0 || u >= c.w || w >= c.h) continue; const q = c.I[w * c.w + u]; if (q) L.push(q - 1); }
-    if (!L.length) r = null; else { const n = this.J.piezas.length + 1; r = new Uint8Array(n); for (let p = 0; p < n; p++) for (const q of L) if (c.B[p * c.rb + (q >> 3)] & 128 >> (q & 7)) { r[p] = 1; break; } } if (this.memoria.size > 120) this.memoria.clear(); this.memoria.set(k, r); return r;
+    if (!L.length) r = null; else { const n = this.J.piezas.length + 1; r = new Uint8Array(n); for (let p = 0; p < n; p++) for (const q of L) if (c.B[p * c.rb + (q >> 3)] & 128 >> (q & 7)) { r[p] = 1; break; } for (const [T, F] of this.chicas) if (T.some(p => r[p])) for (const p of F) r[p] = 1; } if (this.memoria.size > 120) this.memoria.clear(); this.memoria.set(k, r); return r;
   }
   recorta(PV, ver, x0 = -1, y0 = -1, x1 = 1, y1 = 1) {
     const e = PV.elements, F = this._F ||= new Float64Array(24), L = this.lo, H = this.hi, Y = U.uCorte.value, A = this.apertura, A0 = this.reposo, todo = !ver;

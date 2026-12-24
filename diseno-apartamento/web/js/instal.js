@@ -1,126 +1,125 @@
-// Instalaciones: desagüe, electricidad y gas. Es una propuesta típica para esta distribución, no el plano real del edificio.
+// Instalaciones: dibuja las redes de redes.js, mueve lo que pasa por dentro y simula el consumo, el gas, una fuga y el agua que baja.
 import * as THREE from 'three';
+import { COLOR, IDS, SISTEMAS, PASOS, DES, DES_S, GAS, GAS_S, ELE, ELE_S, LLAVES, APARATOS, DE_TOMA, CIRCUITO, FUEGO, FUGA } from './redes.js';
+export { SISTEMAS, PASOS, LLAVES, APARATOS, COLOR, IDS, CIRCUITO };
 
-const C = { negras: '#9a5b2c', grises: '#1f9d8f', lluvia: '#3b82d6', aire: '#aeb8c0', gas: '#f0ad1c', rojo: '#d8412f', gris: '#7f8a92', blanco: '#e8eaec', acometida: '#d8412f' };
-export const CIRCUITOS = [
-  ['Luces de la zona social', '#f2a516'], ['Luces de habitación, baño y balcón', '#c9d62b'], ['Tomas de sala, comedor y balcón', '#2f7fe0'], ['Tomas de la habitación', '#8c5be8'],
-  ['Tomas del mesón (GFCI)', '#e0405f'], ['Nevera, campana y chispa de la estufa', '#ef7d2d'], ['Lavavajillas y microondas', '#c13fa8'], ['Lavadora y secadora', '#1fa67a'], ['Baño (GFCI)', '#25b5cf'],
-];
-export const SISTEMAS = {
-  desague: { nombre: 'Desagüe', leyenda: [['Aguas negras (sanitario)', C.negras], ['Aguas grises (lavaplatos, ducha, lavadora)', C.grises], ['Aguas lluvias (balcón)', C.lluvia], ['Ventilación', C.aire]] },
-  electrico: { nombre: 'Eléctrico', leyenda: [['Acometida desde el medidor', C.acometida], ...CIRCUITOS] },
-  gas: { nombre: 'Gas', leyenda: [['Tubería de gas', C.gas], ['Llaves de corte', C.rojo], ['Rejillas y detector', C.blanco]] },
-};
-const K1 = [4.02, 2.85], B1 = [4.345, 7.86], R1 = [-2.36, 5.92], TX = 5.02, TZ = 4.65;   // bajantes de cocina, baño y lluvias; tablero
-
-// t: etiqueta de grupo (para resaltar), v: sentido y rapidez del flujo
-const DES = [
-  { c: C.negras, r: .056, t: 'negras', p: [[B1[0], .1, B1[1]], [B1[0], -1.5, B1[1]]] }, { c: C.aire, r: .056, t: 'aire', v: .25, p: [[B1[0], .1, B1[1]], [B1[0], 3.25, B1[1]]] },
-  { c: C.grises, r: .042, t: 'cocina', p: [[K1[0], .1, K1[1]], [K1[0], -1.5, K1[1]]] }, { c: C.aire, r: .042, t: 'aire', v: .25, p: [[K1[0], .1, K1[1]], [K1[0], 3.25, K1[1]]] },
-  { c: C.lluvia, r: .042, t: 'lluvia', p: [[R1[0], 2.95, R1[1]], [R1[0], -1.5, R1[1]]] },
-  // sanitario
-  { c: C.negras, r: .052, t: 'negras', p: [[3.83, .02, 7.86], [3.83, -.36, 7.86], [B1[0], -.40, 7.86]] },
-  // lavamanos, ducha
-  { c: C.grises, r: .022, t: 'bano', p: [[3.85, .74, 6.98], [3.85, .56, 6.98], [3.93, .50, 6.98], [4.0, .58, 6.98], [4.25, .58, 6.98], [4.25, -.33, 6.98], [4.345, -.35, 7.15], [4.345, -.39, 7.74]] },
-  { c: C.grises, r: .028, t: 'bano', p: [[3.40, .01, 8.86], [3.40, -.34, 8.86], [3.50, -.42, 8.80], [3.60, -.33, 8.74], [4.05, -.36, 8.30], [4.27, -.40, 7.94]] },
-  // cocina: lavaplatos con sifón, lavavajillas
-  { c: C.grises, r: .024, t: 'cocina', p: [[4.695, .70, .37], [4.695, .44, .37], [4.815, .44, .37], [4.815, .575, .37], [4.815, .56, .05], [4.815, -.30, .05], [4.815, -.33, 2.66], [4.62, -.335, 2.85], [K1[0], -.36, K1[1]]] },
-  { c: '#bfe6fb', r: .0256, t: 'cocina', v: 0, p: [[4.695, .4976, .37], [4.6986, .4724, .37], [4.7094, .4544, .37], [4.7274, .4436, .37], [4.7526, .44, .37], [4.7574, .44, .37], [4.7826, .4436, .37], [4.8006, .4544, .37], [4.8114, .4724, .37], [4.815, .4976, .37]] },   // el agua que se queda en el sifón
-  { c: C.grises, r: .012, t: 'cocina', p: [[4.10, .16, .30], [4.36, .16, .16], [4.40, .72, .16], [4.60, .72, .30], [4.69, .62, .37]] },
-  // lavadora
-  { c: C.grises, r: .026, t: 'ropas', p: [[4.72, .95, 5.16], [4.72, -.28, 5.16], [4.62, -.40, 5.16], [4.50, -.30, 5.16], [4.345, -.31, 5.30], [4.345, -.37, 7.60]] },
-  { c: C.grises, r: .012, t: 'ropas', p: [[4.66, .62, 5.36], [4.70, .80, 5.22], [4.72, 1.10, 5.19], [4.72, .93, 5.16]] },
-  // balcón
-  { c: C.lluvia, r: .032, t: 'lluvia', p: [[-2.46, .01, 5.30], [-2.46, -.34, 5.30], [-2.46, -.36, 5.72], [R1[0], -.38, R1[1]]] },
-];
-const DES_S = [   // rejillas de piso
-  { f: 'disco', c: C.blanco, p: [3.40, .017, 8.86], r: .06, t: 'bano' }, { f: 'disco', c: C.lluvia, p: [-2.46, .012, 5.30], r: .07, t: 'lluvia' },
-  { f: 'flecha', c: C.aire, p: [B1[0], 3.25, B1[1]], r: .11, a: 1, t: 'aire' }, { f: 'flecha', c: C.aire, p: [K1[0], 3.25, K1[1]], r: .09, a: 1, t: 'aire' }, { f: 'flecha', c: C.negras, p: [B1[0], -1.5, B1[1]], r: .11, a: -1, t: 'negras' }, { f: 'flecha', c: C.grises, p: [K1[0], -1.5, K1[1]], r: .09, a: -1, t: 'cocina' }, { f: 'flecha', c: C.lluvia, p: [R1[0], -1.5, R1[1]], r: .09, a: -1, t: 'lluvia' },
-];
-
-const GAS = [
-  { c: C.gas, r: .020, t: 'red', p: [[7.35, -.6, 2.36], [7.35, 1.02, 2.36], [7.02, 1.02, 2.36]] }, { c: C.gas, r: .016, t: 'red', p: [[6.70, 1.02, 2.36], [6.52, 1.02, 2.36], [6.52, .34, 2.36], [6.17, .34, 2.36], [6.17, .34, 1.93], [6.17, .46, 1.93], [6.02, .46, 1.93], [5.99, .46, 1.93]] },
-  { c: C.gas, r: .016, t: 'estufa', p: [[5.93, .46, 1.93], [5.86, .46, 1.93], [5.86, .46, 1.80]] }, { c: '#c9ced2', r: .013, t: 'estufa', f: 1, p: [[5.86, .46, 1.80], [5.86, .30, 1.72], [6.02, .22, 1.62], [6.13, .40, 1.56], [6.13, .66, 1.48], [6.13, .74, 1.36]] },
-];
-const GAS_S = [
-  { f: 'caja', c: '#9aa3a9', p: [6.86, 1.02, 2.33], d: [.26, .30, .18], t: 'red' }, { f: 'caja', c: '#f7f4ea', p: [6.86, 1.10, 2.425], d: [.15, .06, .01], t: 'red' }, { f: 'cil', c: C.rojo, p: [6.60, 1.02, 2.36], r: .026, l: .05, e: 0, t: 'llave' }, { f: 'caja', c: C.rojo, p: [6.60, 1.06, 2.40], d: [.12, .018, .02], t: 'llave' },
-  { f: 'cil', c: '#c79a3a', p: [5.96, .46, 1.93], r: .026, l: .07, e: 0, t: 'llave' }, { f: 'caja', c: C.rojo, p: [5.92, .505, 1.93], d: [.13, .016, .022], t: 'llave' },
-  { f: 'rejilla', c: C.blanco, p: [.012, .20, 2.70], t: 'aire' }, { f: 'rejilla', c: C.blanco, p: [.012, 2.42, 2.70], t: 'aire' }, { f: 'cil', c: C.blanco, p: [4.62, 2.41, .035], r: .06, l: .05, e: 2, t: 'detector' }, { f: 'cil', c: '#3ec46d', p: [4.62, 2.41, .064], r: .010, l: .008, e: 2, t: 'detector' },
-];
-
-// Red eléctrica: del tablero al techo, por el techo en líneas rectas y baja por el muro hasta cada punto
-const Y = i => 2.665 + i * .020, sube = (i, k) => [[TX, 1.70, TZ - .10 + k * .025], [TX, Y(i), TZ - .10 + k * .025]];
-function red(i, ramas) { return ramas.map(p => ({ c: CIRCUITOS[i][1], r: .0085, t: 'c' + i, p })); }
-const T0 = i => [TX, Y(i), TZ - .10 + i * .025];
-function techo(i, via) { return [[TX, 1.70, T0(i)[2]], T0(i), ...via.map(([x, z, y]) => [x, y ?? Y(i), z])]; }
-const ramal = (i, L) => L.map(([x, z, y]) => [x, y ?? Y(i), z]);
-const ELE = [
-  { c: C.acometida, r: .022, t: 'acometida', p: [[7.35, 2.75, 4.80], [7.0, 2.75, 4.80], [7.0, 1.74, 4.80]] }, { c: C.acometida, r: .022, t: 'acometida', p: [[6.90, 1.74, 4.80], [6.90, 2.75, 4.80], [TX, 2.75, 4.80], [TX, 2.75, 4.74], [TX, 1.72, 4.74]] },
-  ...red(0, [techo(0, [[TX, 3.62], [.85, 3.62], [.85, .75]]), ramal(0, [[2.6, 3.62], [2.6, 4.95], [.85, 4.95], [.85, 3.62]]), ramal(0, [[2.95, 3.62], [2.95, .75]]), ramal(0, [[5.10, 3.62], [5.10, 1.75], [5.10, 1.05], [4.55, 1.05]]), ramal(0, [[5.10, 2.05], [4.10, 2.05]]), ramal(0, [[TX, 3.62], [5.55, 3.62], [6.24, 3.62], [6.24, 4.17], [6.24, 4.17, 1.1]]), ramal(0, [[.85, 3.05], [-.02, 3.05], [-.02, 3.05, 1.1]]), ramal(0, [[3.72, 3.62], [3.72, 2.85], [3.72, 2.85, 1.1]]), ramal(0, [[3.20, 3.62], [3.20, 5.80]]), ramal(0, [[3.20, 4.97], [3.78, 4.97], [3.78, 4.97, 1.1]]), ...[[.85, .75], [2.95, .75], [.85, 2.05], [2.95, 2.05], [.85, 3.85], [2.6, 3.85], [.85, 4.95], [2.6, 4.95], [4.55, 1.05], [5.1, 1.75], [5.1, 2.6], [4.1, 2.05], [5.55, 3.62], [4.3, 3.62], [3.2, 5.8]].map(([x, z]) => ramal(0, [[x, z], [x, z, 2.60]]))]),
-  ...red(1, [techo(1, [[TX, 5.60], [2.30, 5.60], [2.30, 7.40], [.75, 7.40], [.75, 8.35]]), ramal(1, [[.75, 7.40], [.75, 6.75], [-.95, 6.75], [-.95, 8.35]]), ramal(1, [[3.40, 5.60], [3.40, 8.78]]), ramal(1, [[2.38, 6.49], [2.38, 6.49, 1.1]]), ramal(1, [[3.60, 5.60], [3.60, 6.49], [3.60, 6.49, 1.1]]), ramal(1, [[2.30, 5.60], [2.30, 5.41], [-.12, 5.41], [-.12, 2.85], [-.12, 2.85, 2.02], [-.24, 2.85, 2.02]]), ...[[-.95, 6.75], [.75, 6.75], [-.95, 8.35], [.75, 8.35], [3.4, 7.05], [3.4, 7.95], [3.4, 8.78], [4.05, 5.6]].map(([x, z]) => ramal(1, [[x, z], [x, z, 2.60]]))]),
-  ...red(2, [techo(2, [[TX, 5.02], [4.55, 5.02], [4.55, 4.88], [4.55, 4.88, .95]]), ramal(2, [[4.55, 5.02], [3.86, 5.02], [2.66, 5.02], [2.66, 5.40], [1.90, 5.40], [1.90, 5.40, .32]]), ramal(2, [[1.90, 5.40], [.35, 5.40], [.35, 5.40, .32]]), ramal(2, [[.35, 5.40], [-.05, 5.40], [-.05, 2.95], [-.05, 2.88], [-.05, 2.88, .32]]), ramal(2, [[-.05, 2.88], [-.15, 2.82], [-.15, 2.82, .45]]), ramal(2, [[2.66, 5.02], [2.62, 5.02], [2.62, -.05], [2.62, -.05, .32]])]),
-  ...red(3, [techo(3, [[TX, 5.72], [2.56, 5.72], [2.56, 9.16], [1.35, 9.16], [1.35, 9.16, .32]]), ramal(3, [[1.35, 9.16], [.98, 9.16], [.98, 9.16, .62]]), ramal(3, [[.98, 9.16], [-1.48, 9.16], [-1.48, 9.16, .62]])]),
-  ...red(4, [techo(4, [[TX, 3.50], [6.26, 3.50], [6.26, 1.90], [6.26, 1.90, 1.12]]), ramal(4, [[6.26, 1.90], [6.26, .85], [6.26, .85, 1.12]]), ramal(4, [[6.26, .85], [6.26, -.06], [5.35, -.06], [5.35, -.06, 1.12]]), ramal(4, [[5.35, -.06], [4.20, -.06], [4.20, -.06, 1.12]])]),
-  ...red(5, [techo(5, [[TX, 3.42], [6.30, 3.42], [6.30, 2.55], [6.30, 2.55, .60], [6.20, 2.55, .60]]), ramal(5, [[6.30, 2.55], [6.30, 1.42], [6.30, 1.42, 2.15], [6.18, 1.42, 2.15]]), ramal(5, [[6.30, 1.42, 2.15], [6.30, 1.42, .52], [6.18, 1.42, .52]])]),
-  ...red(6, [techo(6, [[TX, 3.34], [6.34, 3.34], [6.34, -.10], [4.02, -.10], [4.02, -.10, 1.52], [4.02, .05, 1.52]]), ramal(6, [[4.02, -.10, 1.52], [4.02, -.10, .45], [4.02, .05, .45]])]),
-  ...red(7, [techo(7, [[TX, 5.18], [4.93, 5.18], [4.93, 5.18, 1.75]])]), ...red(8, [techo(8, [[TX, 6.30], [4.24, 6.30], [4.24, 7.44], [4.24, 7.44, 1.12], [4.14, 7.44, 1.12]])]),
-];
-const ELE_S = [{ f: 'caja', c: '#9aa3a9', p: [6.95, 1.55, 4.81], d: [.26, .38, .14], t: 'acometida' }, { f: 'cil', c: '#f4f6f7', p: [6.95, 1.60, 4.73], r: .085, l: .03, e: 2, t: 'acometida' }, { f: 'caja', c: '#4b5358', p: [TX, 1.54, TZ], d: [.03, .34, .28], t: 'tablero' }];
-const orb = (t, az, el, d, corte = 1.05, f = 38) => ({ modo: 'orb', t, az, el, d, f, corte }), pie = (p, m, h = 72) => ({ modo: 'pie', p, m, h });
-
-export const PASOS = {
-  desague: [
-    { t: 'Todo baja por gravedad', x: 'El agua usada no se bombea: baja sola. Cada tubo lleva una caída de 1 a 2 cm por metro hasta un <b>bajante</b>, el tubo vertical que recoge lo de todos los pisos. Este apartamento usa dos, y un tercero solo para la lluvia.', cam: orb([1.9, .2, 4.6], 38, 26, 17.5), e: [['Bajante del baño, 4″', [B1[0], -1.0, B1[1]]], ['Bajante de la cocina, 3″', [K1[0], -1.0, K1[1]]], ['Bajante de lluvias', [R1[0], -1.0, R1[1]]]] },
-    { t: 'Cocina', x: 'El lavaplatos y el lavavajillas comparten un tubo de 2″. Pasa por debajo del piso y llega al bajante que sube por dentro de la columna, junto a la barra.', cam: orb([4.6, .1, 1.5], 38, 24, 7.2), ve: ['cocina'], m: ['lavaplatos', 'lavavajillas'], e: [['Lavaplatos', [4.695, .95, .3]], ['Lavavajillas', [4.04, .8, .5]], ['Bajante en la columna', [K1[0], 1.5, K1[1]]]] },
-    { t: 'El sifón', x: 'Es la curva que está debajo de cada lavaplatos, lavamanos o ducha. Siempre guarda un poco de agua, y ese tapón deja bajar lo que cae pero no deja subir los olores.', cam: pie([4.80, .78, 1.55], [4.68, .46, .2], 50), abre: ['coc_lp_1', 'coc_lp_2'], ve: ['cocina'], e: [['Sifón: en la curva siempre queda agua', [4.755, .60, .37]]] },
-    { t: 'Baño', x: 'El sanitario usa tubo de 4″ y queda casi pegado al bajante, porque arrastra sólidos. El lavamanos y la ducha llegan con tubos más delgados, de 2″.', cam: orb([3.7, .1, 7.8], 118, 32, 6.4), ve: ['negras', 'bano', 'aire'], m: ['sanitario', 'lavamanos', 'ducha'], e: [['Sanitario, 4″', [3.75, .5, 7.86]], ['Lavamanos', [3.85, .9, 6.98]], ['Desagüe de la ducha', [3.40, .05, 8.86]], ['Bajante', [B1[0], 1.6, B1[1]]]] },
-    { t: 'Ropas', x: 'La lavadora bota el agua en un tubo que sube hasta unos 90 cm, para que no se devuelva. Después cruza bajo el pasillo y llega al bajante del baño.', cam: orb([4.3, .2, 6.2], 74, 26, 6.6), ve: ['ropas', 'negras'], m: ['torre_lavado'], e: [['Tubo de la lavadora', [4.72, 1.0, 5.16]], ['Llega al bajante del baño', [4.345, -.40, 7.55]]] },
-    { t: 'Balcón', x: 'El piso tiene una caída suave hacia un desagüe. Esa agua es lluvia limpia y baja por su propio tubo: no se mezcla con las aguas usadas.', cam: orb([-1.6, .1, 4.4], -52, 32, 7.6), ve: ['lluvia'], e: [['Desagüe del balcón', [-2.46, .1, 5.30]], ['Bajante de lluvias', [R1[0], 1.7, R1[1]]]] },
-    { t: 'Ventilación', x: 'Los bajantes siguen hasta la cubierta. Por ahí entra aire cuando baja el agua, así los sifones no se vacían, y los gases salen por arriba y no por tu baño.', cam: orb([3.2, 1.2, 5.2], 30, 12, 13.5), ve: ['aire', 'negras', 'cocina', 'bano'], e: [['Salida a la cubierta', [B1[0], 3.35, B1[1]]], ['Salida a la cubierta', [K1[0], 3.35, K1[1]]]] },
-    { t: 'Para que no dé problemas', x: '<ul><li>No botes grasa por el lavaplatos: se endurece y tapa el tubo.</li><li>Échale un vaso de agua cada mes a los desagües que no usas. Si el sifón se seca, huele.</li><li>Si al bajar el agua suena «glu glu», puede haber un taponamiento o falta de ventilación.</li></ul>', cam: orb([1.9, -.1, 4.6], 52, -14, 17.5) },
-  ],
-  electrico: [
-    { t: 'Del medidor al tablero', x: 'La energía llega al medidor, en el corredor del edificio. De ahí sale un cable grueso que entra por el techo hasta el tablero. Desde el tablero se reparte a todo el apartamento.', cam: orb([2.0, 1.2, 4.4], 34, 42, 17.5), e: [['Medidor', [6.95, 1.55, 4.8]], ['Tablero', [TX, 1.55, TZ]]] },
-    { t: 'El tablero', x: 'Está dentro del clóset de abrigos. Divide la energía en 9 circuitos, cada uno con su breaker. Si algo falla, se apaga esa parte y no todo el apartamento.', cam: pie([5.96, 1.62, 3.86], [5.04, 1.60, 4.64], 52), cerca: [TX, 1.95, TZ, .95], abre: ['abrigos_1', 'abrigos_2', 'tablero'], oculta: ['tablero'], e: [['Un breaker por circuito', [5.03, 1.62, 4.65]]] },
-    { t: 'Luces', x: 'Dos circuitos van por el techo hasta los focos. De cada grupo baja un cable por el muro hasta su interruptor, a 1,10 m del piso.', cam: orb([1.9, 1.4, 4.4], -32, 46, 17), ve: ['c0', 'c1', 'tablero'], e: [['Interruptor de la sala', [0, 1.1, 3.05]], ['Interruptor de la entrada', [6.24, 1.1, 4.17]], ['Interruptor del baño', [3.6, 1.1, 6.49]]] },
-    { t: 'Tomas', x: 'Sala, comedor, escritorio y balcón comparten un circuito. La habitación tiene otro. Van a unos 30 cm del piso, o a la altura de la mesa donde hay escritorio o mesas de noche.', cam: orb([1.6, .8, 4.6], 30, 44, 17), ve: ['c2', 'c3', 'tablero'], e: [['Televisor', [1.9, .32, 5.36]], ['Escritorio', [4.55, .95, 4.85]], ['Balcón', [-.2, .45, 2.85]], ['Mesas de noche', [.98, .62, 9.1]]] },
-    { t: 'Cocina', x: 'Es donde más se gasta, por eso tiene tres circuitos: las tomas del mesón, la nevera con la campana, y el lavavajillas con el microondas. Así no se dispara todo al prender dos cosas.', cam: orb([5.1, 1.1, 1.5], -38, 36, 8.2, 99), ve: ['c4', 'c5', 'c6', 'tablero'], e: [['Mesón (GFCI)', [5.35, 1.12, .0]], ['Nevera', [6.2, .6, 2.55]], ['Campana', [6.2, 2.15, 1.42]], ['Microondas', [4.02, 1.52, .0]], ['Lavavajillas', [4.02, .45, .0]]] },
-    { t: 'Baño y ropas', x: 'Donde hay agua, la toma lleva <b>GFCI</b>: corta la corriente en milésimas de segundo si detecta una fuga. La lavadora y la secadora tienen un circuito solo para ellas.', cam: orb([4.2, 1.0, 6.4], 128, 34, 7.4), ve: ['c7', 'c8', 'tablero'], m: ['torre_lavado'], e: [['Toma del baño (GFCI)', [4.135, 1.12, 7.44]], ['Toma de ropas', [4.9, 1.75, 5.18]]] },
-    { t: 'Lo que te protege', x: '<ul><li><b>Breaker:</b> corta si hay sobrecarga o un corto.</li><li><b>Tierra:</b> lleva las fugas a un lugar seguro.</li><li><b>GFCI o diferencial:</b> protege a las personas. Pruébalo cada mes con su botón «Test».</li></ul>El voltaje depende del país: 110 a 127 V en Colombia, México o Ecuador; 220 a 230 V en Perú, Chile, Argentina o España.', cam: orb([2.0, 1.2, 4.6], 0, 78, 17.5) },
-  ],
-  gas: [
-    { t: 'Un solo tubo hasta la estufa', x: 'El gas pasa por el medidor, en el corredor del edificio. Entra con un solo tubo, por detrás de la nevera y de los muebles, y termina en la estufa. Es lo único que usa gas en este apartamento.', cam: orb([5.6, .7, 2.1], -40, 34, 8.6, 1.25), oculta: ['aire', 'detector'], m: ['estufa'], e: [['Medidor y primera llave', [6.8, 1.02, 2.4]], ['Estufa', [5.85, .95, 1.36]]] },
-    { t: 'La llave de corte', x: 'Está en el gabinete al lado de la nevera. Si la palanca queda en la misma dirección del tubo, está <b>abierta</b>. Si queda atravesada, está <b>cerrada</b>.', cam: pie([4.85, .92, 1.95], [5.95, .42, 1.88], 58), oculta: ['aire', 'detector'], abre: ['coc_gas'], e: [['Llave de corte', [5.95, .49, 1.93]], ['Manguera certificada', [5.86, .33, 1.74]]] },
-    { t: 'La estufa', x: 'Se conecta con una manguera metálica flexible y certificada. Una llama sana es azul y pareja. Si sale amarilla, le falta aire y hay que hacerla revisar.', cam: orb([5.9, .6, 1.5], -76, 22, 3.6, 1.6), oculta: ['aire', 'detector'], m: ['estufa'], e: [['Entrada a la estufa', [6.13, .72, 1.40]]] },
-    { t: 'Aire para quemar bien', x: 'Una llama gasta oxígeno. Por eso hay dos rejillas fijas hacia la calle, una abajo y otra arriba, que no se deben tapar. La campana saca el vapor y los humos.', cam: orb([2.6, 1.2, 2.3], 34, 46, 11, 99), ve: ['red', 'estufa', 'llave', 'aire'], m: ['campana'], e: [['Rejilla alta', [.02, 2.42, 2.7]], ['Rejilla baja', [.02, .2, 2.7]], ['Campana', [5.9, 1.8, 1.36]]] },
-    { t: 'El detector', x: 'El gas natural pesa menos que el aire y sube, así que el detector va a unos 15 cm del techo. Con gas propano (en cilindro) es al revés: se queda abajo y el detector va cerca del piso.', cam: pie([4.05, 1.6, 2.15], [4.72, 1.85, 0], 76), e: [['Detector de gas', [4.62, 2.41, .06]]] },
-    { t: 'Si huele a gas', x: '<ol><li>Cierra la llave de corte.</li><li>Abre las ventanas y la puerta del balcón.</li><li>No prendas ni apagues luces, y no uses el celular adentro.</li><li>Sal y llama a la empresa de gas desde afuera.</li></ol>', cam: orb([4.6, .7, 2.4], -34, 40, 12), oculta: ['aire', 'detector'], abre: ['puerta_balcon', 'vent_com_n'] },
-  ],
-};
-
-// ------------------------------------------------------------- geometría
+const V3 = THREE.Vector3, NT = 44, lim = (v, a, b) => Math.max(a, Math.min(b, v));
+const LARGO = { desague: .72, gas: .95, electrico: .42 }, TIPO = { desague: 0, gas: 1, electrico: 2 };
+const TELE_W = { sala: ['tiras', 260], hab: ['tiras', 200], estudio: ['tomas_estudio', 55], pc: ['tomas_estudio', 45] };
+const PREMULT = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 const rgb = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
-function curva(p, rc) { const V = p.map(q => new THREE.Vector3(...q)), o = [V[0]]; for (let i = 1; i < V.length - 1; i++) { const a = V[i - 1].clone().sub(V[i]), b = V[i + 1].clone().sub(V[i]), la = a.length(), lb = b.length(), k = Math.min(rc, la * .48, lb * .48); a.normalize(); b.normalize(); if (a.dot(b) < -.999) { o.push(V[i]); continue; } const A = V[i].clone().addScaledVector(a, k), B = V[i].clone().addScaledVector(b, k); for (let t = 0; t <= 6; t++) { const u = t / 6; o.push(A.clone().multiplyScalar((1 - u) ** 2).addScaledVector(V[i], 2 * u * (1 - u)).addScaledVector(B, u * u)); } } o.push(V[V.length - 1]); return o.filter((v, i) => !i || v.distanceTo(o[i - 1]) > 1e-4); }
+
+// Eje de un tubo con codos redondos. col: largo de las uniones, un poco más gruesas, como en un tubo de verdad
+function eje(p, rc, col) {
+  const V = p.map(q => new V3(...q)), n = V.length, o = [], pon = (v, k) => { const u = o[o.length - 1]; if (!u || u[0].distanceTo(v) > 1e-4) o.push([v.clone(), k]); }, hacia = (a, b, d) => a.clone().add(b.clone().sub(a).setLength(d)), G = 1.2, e = .0007;
+  const L = V.slice(1).map((v, i) => v.distanceTo(V[i])); if (col && L[0] > col * 3) { pon(V[0], G); pon(hacia(V[0], V[1], col), G); pon(hacia(V[0], V[1], col + e), 1); } else pon(V[0], 1);
+  for (let i = 1; i < n - 1; i++) {
+    const a = V[i - 1].clone().sub(V[i]).normalize(), b = V[i + 1].clone().sub(V[i]).normalize(), la = L[i - 1], lb = L[i], k = Math.min(rc, la * .48, lb * .48); if (a.dot(b) < -.999) { pon(V[i], 1); continue; } const A = V[i].clone().addScaledVector(a, k), B = V[i].clone().addScaledVector(b, k), u = col && la > k + col * 1.6, w = col && lb > k + col * 1.6;
+    if (u) { pon(A.clone().addScaledVector(a, col), 1); pon(A.clone().addScaledVector(a, col - e), G); pon(A.clone().addScaledVector(a, e), G); } for (let t = 0; t <= 6; t++) { const s = t / 6; pon(A.clone().multiplyScalar((1 - s) ** 2).addScaledVector(V[i], 2 * s * (1 - s)).addScaledVector(B, s * s), col ? 1.1 : 1); } if (w) { pon(B.clone().addScaledVector(b, e), G); pon(B.clone().addScaledVector(b, col - e), G); pon(B.clone().addScaledVector(b, col), 1); }
+  }
+  if (col && L[n - 2] > col * 3) { pon(hacia(V[n - 1], V[n - 2], col + e), 1); pon(hacia(V[n - 1], V[n - 2], col), G); pon(V[n - 1], G); } else pon(V[n - 1], 1); return o;
+}
+
+const VERT = `attribute vec3 c, e; attribute float gr; uniform vec4 uG[${NT}]; uniform float uAlto; varying vec3 vN, vP, vC, vE; varying vec4 vG;
+void main(){ vG = uG[int(e.z + .5)]; vC = c; vE = e; vN = normal; vec3 p = position; if (gr > 0.) p += normal * max(0., 1.7 * -(viewMatrix * vec4(p, 1.)).z / (projectionMatrix[1][1] * uAlto * .5) - gr); vP = p; gl_Position = vG.x < -.5 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(p, 1.); }`;
+// color de cada red con brillos de estudio; por dentro pasan pulsos: agua (0), gas (1) o corriente (2)
+const FRAG = `uniform float uGan, uLargo, uTipo, uAlfa; uniform vec3 uBal; uniform vec4 uCerca; varying vec3 vN, vP, vC, vE; varying vec4 vG;
+void main(){ if (vG.x < -.5) discard; vec3 n = normalize(vN), V = normalize(cameraPosition - vP); n *= dot(n, V) < 0. ? -1. : 1.; float s = max(dot(n, V), 0.); vec3 r = reflect(-V, n);
+  float d = .5 + .5 * dot(n, vec3(.302, .855, .422)), b1 = smoothstep(.74, .97, dot(r, vec3(.351, .863, .361))), b2 = smoothstep(.80, .98, dot(r, vec3(-.754, .422, -.503))) * .5, F = .03 + .5 * pow(1. - s, 4.);
+  vec3 c = mix(vec3(dot(vC, vec3(.33)) * .5 + .10), vC, vG.w), q = c * (.30 + .74 * d) + (b1 + b2) * .30 + F * (.6 + .4 * r.y) * .5;
+  if (abs(vE.y) > .001 && vG.z > .003) { float x = fract((vG.y - vE.x * sign(vE.y)) / uLargo), f = uTipo < .5 ? smoothstep(0., .05, x) * (1. - smoothstep(.05, .72, x)) : uTipo < 1.5 ? pow(.5 + .5 * cos(6.28318 * (x - .5)), 1.6) : smoothstep(0., .02, x) * (1. - smoothstep(.02, .30, x)); q = mix(q, mix(vC, vec3(1.), .80) * 1.28, f * vG.z * .82); }
+  float m = clamp(vG.x, 0., 1.), v = mix(.07, 1., m); q = mix(vec3(dot(q, vec3(.33))) * .9, q, m); if (uCerca.w > 0.) { v *= smoothstep(uCerca.w, uCerca.w * .62, length(vP - uCerca.xyz)); if (v < .02) discard; } gl_FragColor = vec4(q * uBal * uGan * uAlfa * v, uAlfa * v); }`;
+// llamas: cintas que miran a la cámara, azules y parejas, con el cono claro adentro
+const VLLAMA = `attribute vec3 aB; attribute vec4 aD; attribute vec2 aT; uniform float uT, uOn; varying vec2 vT; varying float vF;
+void main(){ float t = aT.x, s = aD.w, f = .86 + .10 * sin(uT * (9. + s * 5.) + s * 40.) + .06 * sin(uT * 23. + s * 91.); vF = f; vT = aT; vec3 d = vec3(aD.x, 0., aD.y); float h = aD.z * f * uOn; vec3 p = aB + d * (h * .72 * sin(t * 1.5)) + vec3(0., h * (.10 + .90 * pow(t, 1.25)), 0.), g = normalize(d * .72 * 1.5 * cos(t * 1.5) + vec3(0., 1.1 * pow(t + .02, .25), 0.)); vec3 l = normalize(cross(g, cameraPosition - p)); p += l * aT.y * aD.z * .20 * pow(1. - t, .62) * (.75 + .5 * t) * uOn; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`;
+const FLLAMA = `uniform float uGan, uOn; varying vec2 vT; varying float vF; void main(){ float t = vT.x, u = abs(vT.y), o = 1. - smoothstep(.35, 1., u), a = smoothstep(0., .06, t) * (1. - smoothstep(.45, 1., t)) * o; vec3 c = mix(vec3(.03, .14, 1.), vec3(.10, .40, 1.), t) * a * 1.15; float k = (1. - smoothstep(.16, .55, u + t * .55)) * smoothstep(0., .05, t); c += vec3(.34, .78, 1.) * k * .75; gl_FragColor = vec4(c * uGan * uOn * vF, a * .42 * uOn); }`;
+// gas que se escapa: sube, llega al cielo raso y se riega por el cuarto
+const VGAS = `attribute vec4 position4; uniform float uT, uFin, uAlto; uniform vec3 uO; uniform vec4 uCaja; uniform float uTecho; varying float vA;
+void main(){ vec4 s = position4; float T = 7.5, b = floor(uT / T - s.x) * T + s.x * T, e = uT - b, sub = .52 + .16 * s.y, alto = uTecho - uO.y - .03 - .10 * s.w * s.w, h = min(e * sub, alto), g = max(0., e - alto / sub); vA = b < 0. || b > uFin ? 0. : smoothstep(0., .35, e) * (1. - smoothstep(T * .62, T, e));
+  float a = s.z * 6.28318, r = .015 + .085 * h * (.3 + s.y) + g * (.30 + .30 * s.y); vec3 p = uO + vec3(cos(a) * r + .035 * sin(e * 2.3 + s.w * 9.) * h, h, sin(a) * r + .035 * cos(e * 2.7 + s.y * 9.) * h - .05 * h); p.x = clamp(p.x, uCaja.x, uCaja.y); p.z = clamp(p.z, uCaja.z, uCaja.w); vec4 v = viewMatrix * vec4(p, 1.); gl_Position = vA > 0. ? projectionMatrix * v : vec4(2., 2., 2., 1.); gl_PointSize = clamp((.055 + .075 * min(1., e * .25)) * projectionMatrix[1][1] * uAlto * .5 / -v.z, 2., 180.); }`;
+const FGAS = `uniform float uGan; varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = exp(-d * d * 3.2) * smoothstep(1., .7, d) * vA * .115; gl_FragColor = vec4(vec3(1., .74, .16) * uGan * a, a); }`;
 
 export class Instalaciones {
-  constructor(motor, gan) {
-    this.motor = motor; this.grupo = new THREE.Group(); this.grupo.visible = false; motor.encima.add(this.grupo); this.u = { uGan: gan, uT: { value: 0 }, uVer: { value: new Float32Array(32) }, uFlujo: { value: 1 }, uAlto: { value: 720 }, uCerca: { value: new THREE.Vector4(0, 0, 0, 0) } }; this.sis = null; this.tags = {}; this.mallas = {};
-    for (const [s, L, B] of [['desague', DES, DES_S], ['electrico', ELE, ELE_S], ['gas', GAS, GAS_S]]) this.arma(s, L, B);
+  constructor(app) {
+    this.a = app; const m = app.motor, J = app.J; this.motor = m; this.grupo = new THREE.Group(); this.grupo.visible = false; m.encima.add(this.grupo); this.sis = null; this.S = {}; this.flujo = true; this.abierto = null; this.aviso = null;
+    this.u = { uGan: app.pz.gan, uAlto: { value: 720 }, uCerca: { value: new THREE.Vector4() }, uBal: { value: new V3(1, 1, 1) } }; this.prendido = { aire: 1, nevera: 1 }; this.gas = { hornilla: 0, agua: 0, llave: 1, fuga: 0, t: 0 }; this.sobre = {};
+    this.nom = {}; for (const id of IDS) { const n = J.nodos.find(n => n.id === 'brk_' + id), [t, a] = n.nombre.split(' · '); this.nom[id] = { t, amp: parseInt(a), v: /240/.test(t) ? 240 : 120 }; } this.lm = {}; for (const l of J.luces) this.lm[l.grupo] = (this.lm[l.grupo] || 0) + l.lm; this.W = Object.fromEntries(IDS.map(i => [i, 0])); this.total = 0;
+    const tomas = J.tomas.map((t, i) => { const x = 'EO'.includes(t.mira), p = [...t.p], s = { N: [2, -1], S: [2, 1], E: [0, 1], O: [0, -1] }[t.mira]; p[s[0]] += s[1] * .006; return { f: 'caja', c: COLOR[DE_TOMA[i]] || '#00a59a', p, d: x ? [.018, .122, .080] : [.080, .122, .018], t: DE_TOMA[i] }; });
+    this.arma('desague', DES, DES_S); this.arma('gas', GAS, GAS_S); this.arma('electrico', ELE, [...ELE_S, ...tomas]); this.creaFuego(); this.creaFuga();
   }
   arma(s, L, B) {
-    const P = [], N = [], K = [], E = [], G0 = [], I = [], tag = this.tags[s] = {}, id = t => tag[t] ??= Object.keys(tag).length; const pone = (p, n, c, e, g = 0) => { P.push(...p); N.push(...n); K.push(...c); E.push(...e); G0.push(g); return P.length / 3 - 1; };
-    for (const q of L) { const c = rgb(q.c), pts = curva(q.p, Math.max(.05, q.r * 2.4)), n = pts.length, R = 12, t = id(q.t), v = q.v ?? 1; let d = 0, u = new THREE.Vector3(), w = new THREE.Vector3(), T0 = null, b0 = P.length / 3; for (let i = 0; i < n; i++) { const T = (i < n - 1 ? pts[i + 1].clone().sub(pts[i]) : pts[i].clone().sub(pts[i - 1])).normalize(); if (i && i < n - 1) T.add(pts[i].clone().sub(pts[i - 1]).normalize()).normalize(); if (!T0) { u.set(Math.abs(T.y) > .9 ? 1 : 0, Math.abs(T.y) > .9 ? 0 : 1, 0); u.addScaledVector(T, -u.dot(T)).normalize(); } else { const g = new THREE.Quaternion().setFromUnitVectors(T0, T); u.applyQuaternion(g); u.addScaledVector(T, -u.dot(T)).normalize(); } T0 = T; w.crossVectors(T, u); if (i) d += pts[i].distanceTo(pts[i - 1]); const r = q.r * (q.f ? 1 + .16 * Math.sin(d * 420) : 1); for (let j = 0; j < R; j++) { const a = j / R * Math.PI * 2, x = u.x * Math.cos(a) + w.x * Math.sin(a), y = u.y * Math.cos(a) + w.y * Math.sin(a), z = u.z * Math.cos(a) + w.z * Math.sin(a); pone([pts[i].x + x * r, pts[i].y + y * r, pts[i].z + z * r], [x, y, z], c, [d, v, t], q.r); if (i) { const j1 = (j + 1) % R, k = b0 + (i - 1) * R, m = k + R; I.push(k + j, k + j1, m + j, k + j1, m + j1, m + j); } } }
-      for (const [i, sg] of [[0, -1], [n - 1, 1]]) { const T = (i ? pts[i].clone().sub(pts[i - 1]) : pts[1].clone().sub(pts[0])).normalize().multiplyScalar(sg), k = pone(pts[i].toArray(), T.toArray(), c, [i ? d : 0, v, t], q.r), b = b0 + i * R; for (let j = 0; j < R; j++) I.push(k, b + j, b + (j + 1) % R); } }
+    const P = [], N = [], K = [], E = [], R0 = [], I = [], tag = {}, id = t => tag[t] ??= Object.keys(tag).length, pone = (p, n, c, e, g = 0) => { P.push(...p); N.push(...n); K.push(...c); E.push(...e); R0.push(g); return P.length / 3 - 1; };
+    for (const q of L) {
+      const c = rgb(q.c), fino = q.r < .012, X = eje(q.p, Math.max(.05, q.r * (q.f ? 4 : 2.2)), fino || q.f || q.liso ? 0 : Math.max(.022, q.r * 1.1)), n = X.length, R = fino ? 8 : 14, t = id(q.t), v = q.v ?? 1, pts = X.map(x => x[0]); let d = 0, u = new V3(), T0 = null; const w = new V3(), b0 = P.length / 3;
+      const F = q.f ? pts.flatMap((p, i) => i ? Array.from({ length: Math.max(1, Math.round(p.distanceTo(pts[i - 1]) / .006)) }, (_, k, m = Math.max(1, Math.round(p.distanceTo(pts[i - 1]) / .006))) => pts[i - 1].clone().lerp(p, (k + 1) / m)) : [p]) : pts, m = F.length;
+      for (let i = 0; i < m; i++) { const T = (i < m - 1 ? F[i + 1].clone().sub(F[i]) : F[i].clone().sub(F[i - 1])).normalize(); if (i && i < m - 1) T.add(F[i].clone().sub(F[i - 1]).normalize()).normalize(); if (!T0) u.set(Math.abs(T.y) > .9 ? 1 : 0, Math.abs(T.y) > .9 ? 0 : 1, 0); else u.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(T0, T)); u.addScaledVector(T, -u.dot(T)).normalize(); T0 = T; w.crossVectors(T, u); if (i) d += F[i].distanceTo(F[i - 1]); const r = q.r * (q.f ? 1 + .13 * (i % 2 ? 1 : -1) : X[i][1]);
+        for (let j = 0; j < R; j++) { const a = j / R * Math.PI * 2, x = u.x * Math.cos(a) + w.x * Math.sin(a), y = u.y * Math.cos(a) + w.y * Math.sin(a), z = u.z * Math.cos(a) + w.z * Math.sin(a); pone([F[i].x + x * r, F[i].y + y * r, F[i].z + z * r], [x, y, z], c, [d, v, t], r); if (i) { const j1 = (j + 1) % R, k = b0 + (i - 1) * R, o = k + R; I.push(k + j, k + j1, o + j, k + j1, o + j1, o + j); } } }
+      for (const [i, sg] of [[0, -1], [m - 1, 1]]) { const T = (i ? F[i].clone().sub(F[i - 1]) : F[1].clone().sub(F[0])).normalize().multiplyScalar(sg), k = pone(F[i].toArray(), T.toArray(), c, [i ? d : 0, v, t]), b = b0 + i * R; for (let j = 0; j < R; j++) I.push(k, b + j, b + (j + 1) % R); }
+    }
     const mete = (g, c, t) => { g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) I.push(pone([p.getX(i), p.getY(i), p.getZ(i)], [n.getX(i), n.getY(i), n.getZ(i)], c, [0, 0, t])); };
-    for (const b of B) { const c = rgb(b.c), t = id(b.t), [x, y, z] = b.p; if (b.f === 'caja') mete(new THREE.BoxGeometry(...b.d).translate(x, y, z), c, t); else if (b.f === 'cil') { const g = new THREE.CylinderGeometry(b.r, b.r, b.l, 22); if (b.e === 0) g.rotateZ(Math.PI / 2); if (b.e === 2) g.rotateX(Math.PI / 2); mete(g.translate(x, y, z), c, t); } else if (b.f === 'disco') { mete(new THREE.CylinderGeometry(b.r, b.r, .006, 24).translate(x, y, z), c, t); mete(new THREE.TorusGeometry(b.r * .62, .004, 6, 20).rotateX(Math.PI / 2).translate(x, y + .004, z), rgb('#5b6468'), t); } else if (b.f === 'flecha') mete(new THREE.ConeGeometry(b.r, b.r * 2, 20).rotateX(b.a > 0 ? 0 : Math.PI).translate(x, y + b.a * b.r, z), c, t); else if (b.f === 'rejilla') { mete(new THREE.BoxGeometry(.012, .19, .26).translate(x, y, z), c, t); for (let k = 0; k < 6; k++) mete(new THREE.BoxGeometry(.016, .008, .22).translate(x + .002, y - .065 + k * .026, z), rgb('#6b757b'), t); } }
-    // puntos eléctricos (tomas e interruptores) se dibujan aparte con los colores de su circuito
-    const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); G.setAttribute('c', new THREE.Float32BufferAttribute(K, 3)); G.setAttribute('e', new THREE.Float32BufferAttribute(E, 3)); G.setAttribute('gr', new THREE.Float32BufferAttribute(G0, 1)); G.setIndex(I);
-    // de lejos los cables y tubos se engruesan lo justo para que se sigan viendo (unos 3 píxeles)
-    const vs = 'attribute vec3 c, e; attribute float gr; uniform float uVer[32]; uniform float uAlto; varying vec3 vN, vP, vC, vE; varying float vV; void main(){ vV = uVer[int(e.z + .5)]; vC = c; vE = e; vN = normal; vec3 p = position; if (gr > 0.) p += normal * max(0., 1.7 * -(viewMatrix * vec4(p, 1.)).z / (projectionMatrix[1][1] * uAlto * .5) - gr); vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }';
-    const fs = a => `uniform float uGan, uT, uFlujo; uniform vec4 uCerca; varying vec3 vN, vP, vC, vE; varying float vV; void main(){ if (vV < -.5) discard; vec3 n = normalize(vN), V = normalize(cameraPosition - vP); n *= dot(n, V) < 0. ? -1. : 1.; float l = .50 + .50 * max(dot(n, normalize(V + vec3(.25, .9, .15))), 0.), s = pow(max(dot(n, normalize(V + normalize(vec3(.3, 1., .2)))), 0.), 40.) * .25; float f = 0.; if (abs(vE.y) > .001) { float x = fract((vE.x - uT * vE.y * .42) / .62); f = smoothstep(0., .16, x) * smoothstep(.44, .16, x) * uFlujo; } vec3 q = vC * l * .92 + s; q = mix(q, vec3(1., .99, .95) * 1.1, f * .40); float v = mix(.16, 1., vV); if (uCerca.w > 0.) { v *= smoothstep(uCerca.w, uCerca.w * .72, length((vP - uCerca.xyz) * vec3(2.2, 1., 2.2))); if (v < .02) discard; } gl_FragColor = vec4(mix(vec3(dot(q, vec3(.33))) * .8, q, vV) * uGan * ${a} * v, ${a} * v); }`;
-    const op = { uniforms: this.u, transparent: true, forceSinglePass: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
-    const a = new THREE.Mesh(G, new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs('.78'), ...op, depthWrite: false, depthFunc: THREE.GreaterDepth })), b = new THREE.Mesh(G, new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: fs('1.'), ...op, depthWrite: true })); a.renderOrder = 1; b.renderOrder = 2; const g = this.mallas[s] = new THREE.Group(); for (const m of [a, b]) { m.frustumCulled = false; g.add(m); } g.visible = false; this.grupo.add(g);
+    for (const b of B) { const c = rgb(b.c), t = id(b.t), [x, y, z] = b.p; if (b.f === 'caja') mete(new THREE.BoxGeometry(...b.d).translate(x, y, z), c, t); else if (b.f === 'cil') { const g = new THREE.CylinderGeometry(b.r, b.r, b.l, 20); if (b.e === 0) g.rotateZ(Math.PI / 2); if (b.e === 2) g.rotateX(Math.PI / 2); mete(g.translate(x, y, z), c, t); } else if (b.f === 'disco') { mete(new THREE.CylinderGeometry(b.r, b.r, .006, 24).translate(x, y, z), c, t); mete(new THREE.TorusGeometry(b.r * .62, .004, 6, 20).rotateX(Math.PI / 2).translate(x, y + .004, z), rgb('#5b6468'), t); } else if (b.f === 'flecha') mete(new THREE.ConeGeometry(b.r, b.r * 2, 20).rotateX(b.a > 0 ? 0 : Math.PI).translate(x, y + b.a * b.r, z), c, t); }
+    const G = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', N, 3], ['c', K, 3], ['e', E, 3], ['gr', R0, 1]]) G.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); G.setIndex(I);
+    // de lejos los cables y tubos se engruesan lo justo para que se sigan viendo; detrás de un muro se ven un poco más claros
+    const nt = Object.keys(tag).length, q = this.S[s] = { tag, n: nt, G: new Float32Array(NT * 4), ver: new Float32Array(nt).fill(1), vel: new Float32Array(nt), g: new THREE.Group() }; if (nt > NT) throw new Error('muchos tramos: ' + s);
+    const mat = (alfa, mas) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...this.u, uG: { value: q.G }, uLargo: { value: LARGO[s] }, uTipo: { value: TIPO[s] }, uAlfa: { value: alfa } }, ...PREMULT, forceSinglePass: true, side: THREE.DoubleSide, ...mas });
+    [mat(.76, { depthWrite: false, depthFunc: THREE.GreaterDepth }), mat(1, { depthWrite: true })].forEach((M, i) => { const o = new THREE.Mesh(G, M); o.frustumCulled = false; o.renderOrder = 1 + i; q.g.add(o); }); q.g.visible = false; this.grupo.add(q.g);
   }
-  // sistema: desague | electrico | gas | null; solo: grupos que se resaltan
-  ve(sis, solo, paso) { const oculta = paso?.oculta; this.sis = sis; this.u.uCerca.value.set(...(paso?.cerca || [0, 0, 0, 0])); this.grupo.visible = !!sis; for (const k in this.mallas) this.mallas[k].visible = k === sis; if (sis) { const T = this.tags[sis]; for (const t in T) this.u.uVer.value[T[t]] = oculta?.includes(t) ? -1 : !solo || solo.includes(t) ? 1 : 0; } this.motor.n = 0; }
+  creaFuego() {
+    this.fuego = {}; for (const k in FUEGO) {
+      const f = FUEGO[k], B = [], D = [], T = [], I = [], S = 7; for (let i = 0; i < f.n; i++) { const a = i / f.n * Math.PI * 2, x = f.ancho ? f.p[0] + (i / (f.n - 1) - .5) * f.ancho : f.p[0] + Math.cos(a) * f.r, z = f.ancho ? f.p[2] : f.p[2] + Math.sin(a) * f.r, h = f.ancho ? .075 : .032, b = B.length / 3; for (let j = 0; j <= S; j++) for (const u of [-1, 1]) { B.push(x, f.p[1], z); D.push(f.ancho ? 0 : Math.cos(a), f.ancho ? -.12 : Math.sin(a), h, (i * .618) % 1); T.push(j / S, u); if (j && u > 0) { const q = b + j * 2; I.push(q - 2, q - 1, q, q - 1, q + 1, q); } } }
+      const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(B, 3)); G.setAttribute('aB', new THREE.Float32BufferAttribute(B, 3)); G.setAttribute('aD', new THREE.Float32BufferAttribute(D, 4)); G.setAttribute('aT', new THREE.Float32BufferAttribute(T, 2)); G.setIndex(I);
+      const u = { uGan: this.u.uGan, uT: { value: 0 }, uOn: { value: 0 } }, o = new THREE.Mesh(G, new THREE.ShaderMaterial({ vertexShader: VLLAMA, fragmentShader: FLLAMA, uniforms: u, ...PREMULT, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); o.frustumCulled = false; o.renderOrder = 5; o.visible = false; this.motor.encima.add(o); this.fuego[k] = { o, u, v: 0 };
+    }
+  }
+  creaFuga() {
+    const n = 900, A = new Float32Array(n * 4); let s = 7; const az = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < n; i++) A.set([i / n, az(), az(), az()], i * 4); const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); G.setAttribute('position4', new THREE.BufferAttribute(A, 4));
+    const u = { uGan: this.u.uGan, uAlto: this.u.uAlto, uT: { value: 0 }, uFin: { value: 1e9 }, uO: { value: new V3(...FUGA.p) }, uCaja: { value: new THREE.Vector4(...FUGA.cuarto) }, uTecho: { value: FUGA.techo } }, o = new THREE.Points(G, new THREE.ShaderMaterial({ vertexShader: VGAS, fragmentShader: FGAS, uniforms: u, ...PREMULT, depthWrite: false })); o.frustumCulled = false; o.renderOrder = 6; o.visible = false; this.grupo.add(o); this.nube = { o, u };
+  }
+
+  // ------------------------------------------------------------- qué se ve
+  // sistema: desague | electrico | gas | null; solo: tramos que se resaltan; paso: lo que se explica ahora
+  ve(sis, solo, paso) {
+    this.sis = sis; this.grupo.visible = !!sis; this.u.uCerca.value.set(...(paso?.cerca || [0, 0, 0, 0])); for (const k in this.S) this.S[k].g.visible = k === sis; if (sis) { const q = this.S[sis], no = paso?.no || []; for (const t in q.tag) q.ver[q.tag[t]] = no.includes(t) && !solo?.includes(t) ? -1 : !solo || solo.includes(t) ? 1 : 0; this.reparte(1e3); }
+  }
+  cortado(id) { const P = this.a.pz; return !P.abierta('brk_' + id) || !P.abierta('brk_principal'); }
+  baja(id) { const P = this.a.pz; P.mueve('brk_' + id, P.abierta('brk_' + id) ? 0 : 1); this.aviso = null; this.sobre[id] = 0; }
+
+  // ------------------------------------------------------------- consumo eléctrico
+  mide() {
+    const A = this.a, W = this.W; for (const i of IDS) W[i] = 0; for (const g in this.lm) { const b = CIRCUITO[g]; if (b && !/^cine/.test(g)) W[b] += this.lm[g] / 90 * (A.luz.ve[g] || 0); } for (const k in TELE_W) W[TELE_W[k][0]] += A.verTv[k] ? TELE_W[k][1] : .5; for (const k in this.prendido) if (this.prendido[k]) W[APARATOS[k][1]] += APARATOS[k][2];
+    W.tomas_sala += 14; W.calentador += 5 + (this.gas.agua ? 45 : 0); let t = 0; for (const i of IDS) { if (this.cortado(i)) W[i] = 0; t += W[i]; } this.total = t; return W;
+  }
+  amperios(id) { return this.W[id] / this.nom[id].v; }
+  ponAparato(k, v) { this.prendido[k] = v ? 1 : 0; this.aviso = null; }
+  // El botón de prueba de un GFCI hace lo mismo que una fuga: corta de una vez
+  prueba() { this.a.pz.mueve('brk_banos', 0); this.aviso = 'El GFCI de los baños cortó en unas 25 milésimas de segundo, antes de que la corriente alcance a hacer daño. Súbelo otra vez para restablecerlo.'; this.a.ui.pinta(); }
+
+  // ------------------------------------------------------------- gas y agua
+  get hayGas() { return this.gas.llave && this.gas.fuga < 3; }
+  ponGas(k, v) { const g = this.gas; g[k] = v ? 1 : 0; if (k === 'fuga') { g.t = 0; this.nube.u.uFin.value = 1e9; } if (!this.hayGas) g.hornilla = g.agua = 0; this.a.ui.pinta(); this.a.ui.refresca(); }
+  get gastoGas() { const g = this.gas; return this.hayGas ? (g.hornilla ? .26 : 0) + (g.agua ? 1.1 : 0) + (g.fuga && g.fuga < 3 ? .4 : 0) : 0; }   // metros cúbicos por hora
+  ponAgua(k) { this.abierto = this.abierto === k ? null : k; this.a.ui.pinta(); }
+
+  // Cuánto se ve, qué tan rápido y con cuánta fuerza pasa algo por cada tramo
+  reparte(dt) {
+    const s = this.sis, q = this.S[s], F = this.flujo ? 1 : 0, k = Math.min(1, dt * 7); if (!q) return; const g = this.gas, uso = g.hornilla || g.agua || g.fuga, camino = s === 'desague' && this.abierto ? LLAVES[this.abierto][1] : null, al = g.fuga === 2 || g.fuga === 3;
+    for (const t in q.tag) {
+      const i = q.tag[t], o = i * 4, G = q.G; let ver = q.ver[i], fu = .55, ve = .26, vive = 1;
+      if (s === 'electrico') { if (COLOR[t]) { const c = this.cortado(t), x = lim(this.amperios(t) / this.nom[t].amp, 0, 1.2); vive = c ? 0 : 1; fu = c ? 0 : this.W[t] < 1 ? .12 : .30 + .70 * Math.sqrt(Math.min(1, x)); ve = .30 + 1.5 * x; } else if (t === 'acometida') { fu = this.total ? .9 : 0; ve = .35 + Math.min(1.2, this.total / 9000); } else if (t === 'ducto') { fu = this.prendido.aire && !this.cortado('aire') ? .7 : 0; ve = .7; } else if (t === 'tierra') fu = 0; else ve = .8; }
+      else if (s === 'gas') {
+        const usa = { torre: 1, entra: uso, medida: uso, medidor: uso, estufa: g.hornilla, calentador: g.agua || (g.fuga === 1 || g.fuga === 2), fria: g.agua, c_ducha: g.agua, humos: g.agua, campana: g.hornilla }[t]; if (uso) { fu = usa ? 1 : .0; ve = usa ? .62 : .2; } if (t === 'caliente' && uso) fu = 0; if (t === 'senal') { fu = al ? 1 : 0; ve = 1.6; } if (t === 'reserva') fu = 0;
+        if (!this.hayGas && ['estufa', 'calentador', 'reserva', 'medida', 'medidor'].includes(t)) { fu = 0; vive = t === 'medidor' ? 1 : .0; } if (!g.llave && t === 'entra') fu = 0; if (t === 'led_bien') ver = al ? -1 : ver; if (t === 'led_alerta') ver = al && ver >= 0 && (g.t * 3.2) % 1 < .55 ? 1 : -1;
+      } else if (camino) { const si = camino.includes(t); fu = si ? 1 : 0; ve = si ? .95 : .2; if (!si && ver > .5) ver = .22; } else if (t === 'aire') ve = .10;
+      G[o] = ver < 0 || G[o] < 0 ? ver : G[o] + (ver - G[o]) * k; q.vel[i] += (ve - q.vel[i]) * k; G[o + 2] += (fu * F - G[o + 2]) * k; G[o + 3] += (vive - G[o + 3]) * k; G[o + 1] = (G[o + 1] + Math.min(dt, .1) * q.vel[i]) % LARGO[s];
+    }
+  }
+  // Devuelve verdadero si hay algo que volver a dibujar
+  paso(dt) {
+    const g = this.gas, ins = !!this.sis, w = this.motor.pFin.uniforms.uGan.value; this.u.uBal.value.set(1 / w.x, 1 / w.y, 1 / w.z);   // el color de cada red no cambia con la luz del cuarto
+    if (ins || g.hornilla) this.mide(); let v = ins;
+    // un circuito pasado de amperios se dispara (en la vida real, a los pocos minutos)
+    if (ins && this.sis === 'electrico') for (const id of IDS) { const n = this.nom[id]; if (this.amperios(id) > n.amp) { this.sobre[id] = (this.sobre[id] || 0) + dt; if (this.sobre[id] > 2.6) { this.aviso = `Se disparó «${n.t}»: iban ${this.amperios(id).toLocaleString('es-CO', { maximumFractionDigits: 1 })} amperios en un circuito de ${n.amp}. En la vida real tarda unos minutos. Apaga uno de los dos aparatos y vuelve a subir el breaker.`; this.sobre[id] = 0; this.a.pz.mueve('brk_' + id, 0); this.a.ui.pinta(); } } else this.sobre[id] = 0; }
+    if (g.fuga) { const a = g.fuga; g.t += dt; if (a === 1 && g.t > 4.4) g.fuga = 2; if (a === 2 && g.t > 6.6) { g.fuga = 3; g.hornilla = g.agua = 0; this.nube.u.uFin.value = g.t; } if (a !== g.fuga) { this.a.ui.pinta(); this.a.ui.refresca(); } } this.nube.u.uT.value = g.t; this.nube.o.visible = this.sis === 'gas' && !!g.fuga && g.t < this.nube.u.uFin.value + 8;
+    if (ins) this.reparte(dt); for (const k in this.fuego) { const f = this.fuego[k], on = this.hayGas && (k === 'hornilla' ? g.hornilla : g.agua && this.sis === 'gas') && (!ins || this.sis === 'gas') ? 1 : 0; f.v += lim(on - f.v, -dt * 6, dt * 3.5); f.o.visible = f.v > .01; f.u.uOn.value = f.v; f.u.uT.value = (f.u.uT.value + dt) % 600; if (f.o.visible) v = true; } return v;
+  }
 }

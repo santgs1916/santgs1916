@@ -9,7 +9,7 @@ import { LuzDia, CUARTOS_LUZ, LUCES, ESCENAS } from './luzdia.js';
 import { Piezas } from './piezas.js';
 import { Teles, MEDIA } from './teles.js';
 import { Camara, ESPACIOS, cuartoEn } from './andar.js';
-import { Instalaciones, PASOS, SISTEMAS } from './instal.js';
+import { Instalaciones, PASOS, SISTEMAS, CIRCUITO } from './instal.js';
 import { Mascotas, RAZA } from './mascotas.js';
 import { Interfaz, MODOS, $ } from './interfaz.js';
 
@@ -19,8 +19,6 @@ export const LUZ_DE = { sala: ['sala', 'sala_led', 'pie'], comedor: ['comedor', 
 export const TELE_DE = { sala: 'sala', comedor: 'sala', habitacion: 'hab', estudio: 'estudio' }, CINE = { sala: 'cine_sala', hab: 'cine_hab' }, HALO = { sala: 'tv_sala', hab: 'tv_hab' };
 const LAMPARA = { luces_sala: ['sala', 'sala_led'], luces_cocina: ['cocina', 'cocina_led'], luces_entrada: ['entrada'], luces_estudio: ['estudio'], luces_habitacion: ['habitacion', 'hab_led'], luces_bano: ['bano'], luces_social: ['social'], luces_servicio: ['servicio'], luz_balcon: ['balcon'], lampara_arco: ['pie'], lampara_comedor: ['comedor'], lamparas_isla: ['isla'], lampara_estudio: ['estudio'], lampara_1: ['mesas'], lampara_2: ['mesas'], espejo_tocador: ['bano_led'], espejo_social: ['social'] };
 const TELE = { tv_sala: 'sala', tv_hab: 'hab', televisor: 'estudio', portatil: 'pc' };
-// qué breaker alimenta cada luz
-export const CIRCUITO = { sala: 'luz_social', comedor: 'luz_social', balcon: 'luz_social', cocina: 'luz_cocina', isla: 'luz_cocina', entrada: 'luz_cocina', habitacion: 'luz_hab', estudio: 'luz_hab', bano: 'luz_banos', bano_led: 'luz_banos', social: 'luz_banos', servicio: 'luz_banos', sala_led: 'tiras', hab_led: 'tiras', tv_sala: 'tiras', cine_sala: 'tiras', tv_hab: 'tiras', cine_hab: 'tiras', cocina_led: 'tiras', pie: 'tomas_sala', mesas: 'tomas_hab' };
 const NIVELES = [1, .86, .74, .63, .54, .46];   // resolución mientras algo se mueve
 const DIA = { entrada: .7, social: 1, servicio: .7, tv_sala: 1, tv_hab: 1 };   // de día: solo donde no hay ventana
 export const SONDA_DE = { sala: 'sala', comedor: 'sala', cocina: 'cocina', estudio: 'estudio', entrada: 'entrada', pasillo: 'pasillo', habitacion: 'hab', bano: 'bano', social: 'social', ropas: 'lav', balcon: 'balcon' };
@@ -34,9 +32,9 @@ const LUZ_EN = { Comedor: 'comedor', Sala: 'sala', Cocina: 'cocina', Estudio: 'e
 
 class App {
   constructor(J, grupos, calidad, lienzo) {
-    this.J = J; this.lienzo = lienzo; this.calidad = calidad; this.motor = new Motor(lienzo, J, grupos, calidad); this.cielo = new Cielo(); this.ext = new Exterior(this.motor, this.cielo); this.motor.exterior = this.ext; this.teles = new Teles(this.motor, this.ext.u.uRuido.value);
-    this.luz = new LuzDia(J, this.motor, this.ext, this.cielo); this.pz = new Piezas(J, this.motor); this.cam = new Camara(J, this.pz); this.inst = new Instalaciones(this.motor, this.pz.gan); this.pz.fz.value = 1;
-    this.modo = 'recorrido'; this.esp = 0; this.vis = 0; this.fuera = false; this.mq = { v: 'arriba', corte: 2.65, nombres: true, techo: false }; this.lux = { mapa: true, arriba: true, lamp: false }; this.sis = 'desague'; this.paso = 0; this.solo = null; this.flujo = !this.cam.reducido; this.jugando = false; this.puntos = true; this.manual = {}; this.escena = null; this.verTv = { sala: 1, hab: 1, estudio: 0, pc: 1 }; this.abiertosPaso = []; this.cada = 2; this.tomas = Object.fromEntries(J.tomas.map((t, i) => ['interruptor_' + i, t.g || []]));
+    this.J = J; this.lienzo = lienzo; this.calidad = calidad; Object.assign(this, { AREA, PLANO, TELE_DE }); this.motor = new Motor(lienzo, J, grupos, calidad); this.cielo = new Cielo(); this.ext = new Exterior(this.motor, this.cielo); this.motor.exterior = this.ext; this.teles = new Teles(this.motor, this.ext.u.uRuido.value);
+    this.luz = new LuzDia(J, this.motor, this.ext, this.cielo); this.pz = new Piezas(J, this.motor); this.cam = new Camara(J, this.pz); this.verTv = { sala: 1, hab: 1, estudio: 0, pc: 1 }; this.inst = new Instalaciones(this); this.pz.fz.value = 1;
+    this.modo = 'recorrido'; this.esp = 0; this.vis = 0; this.fuera = false; this.mq = { v: 'arriba', corte: 2.65, nombres: true, techo: false }; this.lux = { mapa: true, arriba: true, lamp: false }; this.sis = 'electrico'; this.paso = 0; this.solo = null; this.inst.flujo = !this.cam.reducido; this.jugando = false; this.puntos = true; this.manual = {}; this.escena = null; this.abiertosPaso = []; this.cada = 2; this.tomas = Object.fromEntries(J.tomas.map((t, i) => ['interruptor_' + i, t.g || []]));
     this.nivel = 0; this.ritmo = { m: 0, n: 0, bien: 0, base: .0167, tope: -1, hasta: 0, espera: 15 }; this.quietoT = 9; this.cuadro = 0; this.cam.corte = () => this.destello();
     this.pz.alCambiar = (id, v) => { this.ui.nodo(id, v); this.porRefrescar = true; if (id.startsWith('brk_')) this.pideLuz(); };
     this.motor.alPerder = () => this.aviso('La tarjeta gráfica se reinició. Vuelve a cargar la página para seguir.', true);
@@ -48,7 +46,7 @@ class App {
   mide() {
     const a = $('app'), w = a.clientWidth, h = a.clientHeight, p = $('panel'); if (!w || !h) return; let x1 = w, y0 = 0, y1 = movil() ? h - 58 : h; if (!p.hidden) { const r = p.getBoundingClientRect(); if (movil()) y1 -= r.height; else x1 -= r.width + 12; }
     const b = $('abajo').hidden ? 0 : [...$('abajo').children].filter(e => !e.hidden).reduce((m, e) => Math.max(m, $('abajo').getBoundingClientRect().bottom - e.getBoundingClientRect().top), 0); if (this.aPie) y1 -= b * .5; else { y0 = movil() ? 58 : 74; y1 -= b + 14; }
-    const vw = x1 / w, vh = (y1 - y0) / h; this.zona = [0, y0, x1, y1]; this.w = w; this.h = h; this.motor.medidas(w, h); Object.assign(this.cam, { asp: w / h, vw, vh }); this.motor.centro = [(1 - vw) / 2, (h - y0 - y1) / 2 / h]; this.inst.u.uAlto.value = h; this.nitidez(this.motor.esc); this.motor.n = 0; this.quietoT = 0; if (this.ui) this.ui.uRot = '';
+    const vw = x1 / w, vh = (y1 - y0) / h; this.zona = [0, y0, x1, y1]; a.style.setProperty('--bajo', b + 'px'); this.w = w; this.h = h; this.motor.medidas(w, h); Object.assign(this.cam, { asp: w / h, vw, vh }); this.motor.centro = [(1 - vw) / 2, (h - y0 - y1) / 2 / h]; this.inst.u.uAlto.value = h; this.nitidez(this.motor.esc); this.motor.n = 0; this.quietoT = 0; if (this.ui) this.ui.uRot = '';
   }
   rayoEn(x, y) { const c = this.cam.cam, ox = this.motor.centro[0] * this.w, oy = (this.motor.centro[1] + this.cam.desp) * this.h, d = new V((x + ox) / this.w * 2 - 1, 1 - (y + oy) / this.h * 2, .5).unproject(c).sub(c.position).normalize(), r = this.pz.rayo(c.position, d, { corte: U.uCorte.value, techo: !this.sinTecho }), m = this.aPie ? this.mascotas?.golpe(c.position, d) : null; return m && (!r || m.d < r.d + .03) ? m : r; }
   proyecta(p) { const c = this.cam.cam, v = this._v ||= new V(); v.set(...p).applyMatrix4(c.matrixWorldInverse); if (v.z > -.1) return null; v.applyMatrix4(c.projectionMatrix); const x = (v.x + 1) / 2 * this.w - this.motor.centro[0] * this.w, y = (1 - v.y) / 2 * this.h - (this.motor.centro[1] + this.cam.desp) * this.h; return x < -60 || x > this.w + 60 || y < -20 || y > this.h + 40 ? null : [x, y]; }
@@ -67,7 +65,7 @@ class App {
   // qué se ve y con qué luz, según el modo
   aspecto() {
     const m = this.modo, luz = m === 'luz', ins = m === 'instalaciones', pie = this.aPie, mapa = luz && this.lux.mapa; this.modoLuz = luz;
-    this.sinTecho = !pie || ins; const cubierto = pie && !ins ? true : luz ? true : m === 'maqueta' ? this.mq.techo : false; this.motor.techo(!this.sinTecho, cubierto); this.ext.ve(pie && !ins && !mapa); U.uLux.value = this.motor.pFin.uniforms.uPlano.value = mapa ? 1 : 0; U.uArcilla.value = ins ? 1 : 0;
+    this.sinTecho = !pie; const cubierto = pie || luz ? true : m === 'maqueta' ? this.mq.techo : false; this.motor.techo(!this.sinTecho, cubierto); this.ext.ve(pie && !mapa); U.uLux.value = this.motor.pFin.uniforms.uPlano.value = mapa ? 1 : 0; const taller = ins && !pie; U.uArcilla.value = taller ? 1 : 0; if (taller !== this.luz.taller) { this.luz.taller = taller; this.pz.fz.value = taller ? .22 : 1; for (const q of this.motor.sondaS) q.sucia = true; this.quietoT = 0; }
     U.uCorte.value = m === 'maqueta' && this.mq.corte < 2.6 ? this.mq.corte : ins ? (PASOS[this.sis][this.paso].cam.corte ?? 99) : luz && !pie ? 2.3 : 99; this.inst.ve(ins ? this.sis : null, this.vePaso(), ins ? PASOS[this.sis][this.paso] : null); this.verPuntos(); this.pideLuz(); this.cercania = 1; this.ya = true; this.rotula(); this.cam.orb.min = ins ? -35 : 6; this.mide();
   }
   verPuntos() { this.pz.verPuntos(this.puntos && this.aPie && (this.modo === 'recorrido' || this.modo === 'inventario')); }
@@ -86,6 +84,11 @@ class App {
     if (!this.aPie || (this.modo !== 'recorrido' && this.modo !== 'luz')) { this.modo = 'x'; this.ponModo('recorrido'); return; } this.cam.camina(q.p, q.m, q.h); this.ui.refresca(); this.ui.pinta(); this.ruta(); $('e-' + id).scrollIntoView({ inline: 'center', block: 'nearest', behavior: this.cam.reducido ? 'auto' : 'smooth' });
   }
   suelta() { if (this.mascotas) this.mascotas.sigue = null; }
+  ponMascotas(v) { this.mascotas.pon(v); guarda('mascotas', v ? 1 : 0); if (v && this.aPie) this.mascotas.empieza(cuartoEn(this.cam.pos.x, this.cam.pos.z)); this.ui.pinta(); }
+  // Hace algo a pie en el recorrido, venga de donde venga, sin cerrar el panel que estaba abierto
+  aRecorrer(f) { if (this.aPie && this.modo === 'recorrido') { f(); return; } const x = this.ui.extra; this.modo = 'x'; this.ponModo('recorrido'); if (x) { this.ui.extra = x; this.ui.panel(true); } setTimeout(f, 260); }
+  buscaMascota(id) { if (!this.mascotas.muestra) this.ponMascotas(true); this.aRecorrer(() => this.mascotas.ve(id)); }
+  ordenaMascota(id, k) { this.aRecorrer(() => this.mascotas.orden(id, k)); }
   otraVista(d) { const n = ESPACIOS[this.esp].vistas.length; if (this.fuera) return this.visita(ESPACIOS[this.esp].id, this.vis); let v = this.vis + d, e = this.esp; if (v >= n) { e = (e + 1) % ESPACIOS.length; v = 0; } else if (v < 0) { e = (e + ESPACIOS.length - 1) % ESPACIOS.length; v = ESPACIOS[e].vistas.length - 1; } this.visita(ESPACIOS[e].id, v); }
   nombreAqui() { return ESPACIOS[this.esp].nombre; }
   nodosAqui() { const id = ESPACIOS[this.esp].id, L = NODOS_DE[id]; return this.J.nodos.filter(n => L ? L.includes(n.id) : n.hab === id); }
@@ -110,7 +113,7 @@ class App {
   actualizaSitio(ya) { const c = this.cuarto = cuartoEn(this.cam.pos.x, this.cam.pos.z); if (!this.fuera) return; const i = ESPACIOS.findIndex(e => e.id === c); if (i >= 0 && i !== this.esp) { this.esp = i; this.vis = 0; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } else if (ya) this.ui.refresca(); }
 
   // ------------------------------------------------------------- luces y hora
-  get deNoche() { return this.luz.sol().el < 1; }
+  get deNoche() { return this.luz.taller || this.luz.sol().el < 1; }
   gruposAqui() { return LUZ_DE[ESPACIOS[this.esp].id]; }
   corte(g) { const b = CIRCUITO[g]; return !!b && (!this.pz.abierta('brk_' + b) || !this.pz.abierta('brk_principal')); }
   nivel_(g) { return this.manual[g] ?? (this.deNoche ? ESCENAS.noche[1] : DIA)[g] ?? 0; }
@@ -161,20 +164,21 @@ class App {
   }
 
   // ------------------------------------------------------------- instalaciones
-  vePaso() { if (this.modo !== 'instalaciones') return null; if (this.solo) return [this.solo, 'tablero']; return PASOS[this.sis][this.paso].ve || null; }
+  vePaso() { if (this.modo !== 'instalaciones') return null; if (this.solo) return [this.solo, 'tablero', 'acometida']; return PASOS[this.sis][this.paso].ve || null; }
   ponSistema(s) { this.sis = s; this.paso = 0; this.solo = null; this.ponPaso(0, true); this.ui.refresca(); this.ruta(); }
   cierraPaso() { for (const i of this.abiertosPaso.reverse()) this.pz.cierra(i); this.abiertosPaso = []; }
   ponPaso(i, usuario, ya) {
     this.cierraPaso(); this.paso = i; this.solo = null; const p = PASOS[this.sis][i], c = p.cam, o = this.cam.orb, pon = () => { if (c.modo === 'orb') { const az = o.az; this.cam.modo = 'orb'; o.t.set(...c.t); o.az = az + ((((c.az - az) % 360) + 540) % 360 - 180); o.el = c.el; o.d = c.d; o.f = c.f; o.r = 1.35; } else { this.cam.modo = 'pie'; this.cam.pos.set(...c.p); this.cam.hf = c.h; this.cam.zoom = 1; this.cam.mira(...c.m); } };
     for (const n of p.abre || []) if (!this.pz.abierta(n)) { this.pz.abre(n); this.abiertosPaso.push(n); } if (ya) { pon(); this.cam.viaje = null; } else this.cam.vuela(pon, null, 1.5); this.aspecto(); const m = (p.m || []).map(k => this.J.items[this.pz.it[k]]).filter(Boolean); this.pz.marca(m.length ? { id: 'paso' + this.sis + i, piezas: this.pz.P.filter(q => q.it && m.includes(this.J.items[q.it - 1])) } : null); this.ui.pinta();
   }
+  // la fuga se ve mejor junto al detector
+  simulaFuga(v) { const i = PASOS.gas.findIndex(p => p.fuga); if (v && this.paso !== i) this.ponPaso(i, true); this.inst.ponGas('fuga', v); if (!v) this.inst.gas.llave = 1; }
   aisla(t) { this.solo = this.solo === t ? null : t; this.inst.ve(this.sis, this.vePaso(), PASOS[this.sis][this.paso]); this.quietoT = 0; this.ui.pinta(); }
-  aplicaFlujo() { this.inst.u.uFlujo.value = this.flujo ? 1 : 0; this.motor.n = 0; }
 
   // ------------------------------------------------------------- ajustes
   ponPuntos(v) { this.puntos = v; guarda('puntos', v ? 1 : 0); this.verPuntos(); }
   ponCalidad(k) { guarda('calidad', k); if (k !== this.calidad) location.reload(); }
-  reinicia() { this.pz.inicio(); this.manual = {}; this.escena = null; this.verTv = { sala: 1, hab: 1, estudio: 0, pc: 1 }; Object.assign(this.luz.e, { dia: 80, hora: 18.4, tiempo: 'despejado' }); this.colorTira('calido'); this.manual = {}; this.ponCanal('playa'); this.juega(false); this.mq.corte = 2.65; this.mq.techo = false; this.aspecto(); this.ui.reloj(); this.ui.refresca(); this.ui.pinta(); }
+  reinicia() { this.pz.inicio(); this.manual = {}; this.escena = null; this.verTv = { sala: 1, hab: 1, estudio: 0, pc: 1 }; Object.assign(this.luz.e, { dia: 80, hora: 18.4, tiempo: 'despejado' }); Object.assign(this.inst, { prendido: { aire: 1, nevera: 1 }, aviso: null, abierto: null }); Object.assign(this.inst.gas, { hornilla: 0, agua: 0, llave: 1, fuga: 0, t: 0 }); for (const n of this.J.nodos) if (n.id.startsWith('brk_')) this.pz.mueve(n.id, 1); this.colorTira('calido'); this.manual = {}; this.ponCanal('playa'); this.juega(false); this.mq.corte = 2.65; this.mq.techo = false; this.aspecto(); this.ui.reloj(); this.ui.refresca(); this.ui.pinta(); }
 
   // ------------------------------------------------------------- puntero y teclado
   // lámparas, interruptores y pantallas: qué prenden y si están prendidos
@@ -184,7 +188,7 @@ class App {
     this.ui.pista(null); const r = this.rayoEn(x, y); if (!r) { this.ui.ficha(null); this.pz.marca(null); return; } if (r.mascota) { this.ui.ficha(null); this.pz.marca(null); this.elegido = null; this.mascotas.toca(r.mascota); return; }
     if (!this.aPie) { if (this.modo === 'instalaciones') return; this.visita(cuartoEn(r.x.x, r.x.z), 0); return; }
     if (r.nodo) { this.ui.ficha(null); this.pz.cambia(r.nodo.id); return; } const it = r.item, l = it && this.luzDe(it.id); if (l) { this.toca(it.id); return; } if (r.x.y < .05 && this.modo !== 'instalaciones') { this.caminaA(r.x.x, r.x.z); return; }
-    if (!it) { this.ui.ficha(null); this.pz.marca(null); this.elegido = null; return; } const f = PARTES[it.id], P = f && this.J.nodos.filter(n => Array.isArray(f) ? f.includes(n.id) : n.id.startsWith(f)).map(n => n.id), ab = P?.some(i => this.pz.abierta(i)); this.elegido = it; this.pz.marca(it); this.ui.ficha(it, P?.length ? [ab ? 'Cerrar' : 'Abrir', () => { const S = new Set(P); this.pz.todo(!ab, n => S.has(n.id)); this.ui.ficha(null); this.pz.marca(null); this.elegido = null; }] : null);
+    if (!it) { this.ui.ficha(null); this.pz.marca(null); this.elegido = null; return; } const f = PARTES[it.id], P = f && this.J.nodos.filter(n => Array.isArray(f) ? f.includes(n.id) : n.id.startsWith(f)).map(n => n.id), ab = P?.some(i => this.pz.abierta(i)); const fin = f => () => { f(); this.ui.ficha(null); this.pz.marca(null); this.elegido = null; }, acc = []; if (it.id === 'estufa' && this.inst.hayGas) { const v = !this.inst.gas.hornilla; acc.push([v ? 'Prender una hornilla' : 'Apagar la hornilla', fin(() => this.inst.ponGas('hornilla', v))]); } if (P?.length) acc.push([ab ? 'Cerrar' : 'Abrir', fin(() => { const S = new Set(P); this.pz.todo(!ab, n => S.has(n.id)); })]); this.elegido = it; this.pz.marca(it); this.ui.ficha(it, acc);
   }
   sobre(x, y) {
     const r = this.rayoEn(x, y), n = r?.nodo, it = r?.item, l = it && this.luzDe(it.id); let q = null, t = null; if (r?.mascota) { this.ui.globo([RAZA[r.mascota].n, 'clic para acariciarlo'], x, y); this.lienzo.classList.add('toca'); if (!this.elegido && this.modo !== 'instalaciones') this.pz.marca(null); return; } if (r && !this.aPie) { if (this.modo !== 'instalaciones') { const c = cuartoEn(r.x.x, r.x.z), e = ESPACIOS.find(e => e.id === c); if (e) t = [e.nombre, 'clic para entrar']; } }
@@ -208,7 +212,7 @@ class App {
   }
 
   // ------------------------------------------------------------- cada cuadro
-  aplicaLuz(rapido, soloLuces) { this.porLuz = false; this.lamparas(); this.luz.aplica(rapido, soloLuces); { const r = this.luz.r, m = this.modo === 'maqueta', x = !m ? 0 : this.mq.techo ? this.luz.Ein * .5 : 0; U.uMin.value.set(...[0, 1, 2].map(c => this.modo === 'instalaciones' ? Math.max(.02, luma(r.difusa) * 1.45 + luma(r.sol) * .08) : m && !this.mq.techo ? r.difusa[c] * .30 + luma(r.sol) * .05 : x)); } this.ui.reloj(); if (this.modo === 'luz' && !this.aPie) this.rotula(); const el = this.deNoche; if (el !== this.eraNoche) { this.eraNoche = el; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } }
+  aplicaLuz(rapido, soloLuces) { this.porLuz = false; this.lamparas(); this.luz.aplica(rapido, soloLuces); { const r = this.luz.r, m = this.modo === 'maqueta', x = !m ? 0 : this.mq.techo ? this.luz.Ein * .5 : 0; U.uMin.value.set(...[0, 1, 2].map(c => this.luz.taller ? .17 : m && !this.mq.techo ? r.difusa[c] * .30 + luma(r.sol) * .05 : x)); } this.ui.reloj(); if (this.modo === 'luz' && !this.aPie) this.rotula(); const el = this.deNoche; if (el !== this.eraNoche) { this.eraNoche = el; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } }
   // Resolución en movimiento: la más alta que siga el ritmo de la pantalla (60 cuadros por segundo). En reposo siempre vuelve a completa.
   lleva(real) {
     const q = this.ritmo, fin = NIVELES.length - 1; if (real > .4 || ++q.n <= 0) { q.m = 0; return; } q.m = q.m ? q.m * .88 + real * .12 : real; const T = entre(q.base, .0167, .034), lento = q.m > T * 1.17;
@@ -230,18 +234,18 @@ class App {
     if (this.jugando) { const e = this.luz.e; e.hora += dt * .55; if (e.hora >= 24) { e.hora = 24; this.juega(false); } this.porLuz = true; }
     if (this.viajeH) { const q = this.viajeH; q.t += dt; const t = Math.min(1, q.t / q.T), s = q.lineal ? t : t * t * (3 - 2 * t); this.luz.e.hora = q.a + (q.b - q.a) * s; if (t >= 1) this.viajeH = null; this.porLuz = true; }
     if (this.cam.paso(dt)) mov = true; if (this.mascotas) { try { this.mascotas.paso(dt); } catch (e) { console.error(e); this.mascotas.pon(false); this.mascotas = null; } } this.motor.desp = this.cam.desp; if (this.pz.paso(dt)) mov = true; if (this.quietoT === 0) mov = true; const luzYa = this.porLuz && this.cuadro - (this.cuadroLuz || 0) > 1; const corre = this.jugando || !!this.viajeH; if (luzYa) { this.cuadroLuz = this.cuadro; this.aplicaLuz(corre); this.finLuz = corre; } else if (this.finLuz && !corre) { this.finLuz = false; this.porLuz = true; } if (this.luz.atenua(dt)) { this.aplicaLuz(true, true); this.finAt = true; mov = true; } else if (this.finAt) { this.finAt = false; this.aplicaLuz(false, true); mov = true; } if (this.porLuz || luzYa) mov = true;   // el cielo y la luz se recalculan a lo sumo en uno de cada dos cuadros
-    if (this.aPie && (mov || !this.cuarto)) this.actualizaSitio(); const pl = this.motor.pFin.uniforms.uPlano.value > .5, ab = !this.aPie || this.modo === 'instalaciones', u = this.motor.pFin.uniforms;
+    if (this.aPie && (mov || !this.cuarto)) this.actualizaSitio(); const pl = this.motor.pFin.uniforms.uPlano.value > .5, ab = !this.aPie, u = this.motor.pFin.uniforms;
     if (!pl && this.luz.adapta(dt, this.cuarto || 'sala', ab, this.ya)) this.motor.n = 0; this.ya = false;   // el ojo que se acostumbra a la luz no cuenta como movimiento
-    const g = pl ? 1 : 1.9 / this.luz.expo; if (Math.abs(this.pz.gan.value / g - 1) > .02) this.pz.gan.value = g; u.uVin.value = ab ? 0 : .22; if (!this.ext.fuera) { const e = pl ? .96 : 9 / this.luz.expo, q = u.uGan.value; this.ext.uEst.value.set(pl ? e : e / q.x, pl ? e : e / q.y, pl ? e : e / q.z); }
-    if (this.modo === 'instalaciones' && this.flujo) { this.inst.u.uT.value += dt; mov = true; }
+    const g = pl ? 1 : 1.9 / this.luz.expo; if (Math.abs(this.pz.gan.value / g - 1) > .02) this.pz.gan.value = g; u.uVin.value = ab ? 0 : .22; if (!this.ext.fuera) { const e = pl ? .96 : 9 / this.luz.expo, q = u.uGan.value; if (this.luz.taller) this.ext.uEst.value.set(.0029, .0036, .0047); else this.ext.uEst.value.set(pl ? e : e / q.x, pl ? e : e / q.y, pl ? e : e / q.z); }
+    const redes = this.inst.paso(dt);
     this.ext.paso(dt); if (this.ext.pintaCielo()) this.cieloNuevo = true; const tele = this.teles.paso(dt, this.motor.ambiente || .1);
     this.quietoT += dt; if (mov) this.quietoT = Math.min(this.quietoT, .001);
     const quieto = !mov && this.quietoT > .18; if (!quieto && !mov) mov = true; if (mov) this.lleva(real); else this.ritmo.n = -2; this.nitidez(quieto ? 1 : NIVELES[this.nivel]);
     const act = this.act = !this.aPie ? 0 : Math.max(0, this.J.sondas.indexOf(SONDA_DE[this.cuarto] || 'sala')); if (this.trasCorte) while (this.motor.atiendeSondas(act)); else if (!luzYa) this.motor.atiendeSondas(act, quieto ? 2 : 1);
-    const turno = this.cuadro % this.cada === 0, animales = this.mascotas?.vivo, vivo = !pl && (animales || ((this.ext.vivo && this.motor.afuera !== false) || tele) && turno), nuevo = this.motor.dibuja(this.cam.cam, this.cam.lejos, quieto, vivo, this.cieloNuevo, !animales || turno); if (quieto && animales) this.descansa(real); this.cieloNuevo = false; if (nuevo && !ab && !pl && (this.cuadro % 8 === 0 || this.motor.n === 2)) this.motor.mide(v => { this.luz.medido = v; });
+    const turno = this.cuadro % this.cada === 0, animales = this.mascotas?.vivo || redes, vivo = !pl && (animales || ((this.ext.vivo && this.motor.afuera !== false) || tele) && turno), nuevo = this.motor.dibuja(this.cam.cam, this.cam.lejos, quieto, vivo, this.cieloNuevo, !animales || turno); if (quieto && animales) this.descansa(real); this.cieloNuevo = false; if (nuevo && !ab && !pl && (this.cuadro % 8 === 0 || this.motor.n === 2)) this.motor.mide(v => { this.luz.medido = v; });
     if (!nuevo && this.sinDibujar && real < .06) this.ritmo.base += (real - this.ritmo.base) * .1; this.sinDibujar = !nuevo;   // sin nada que dibujar, el intervalo es el de la pantalla
     if (this.trasCorte && !--this.trasCorte) $('corte').style.opacity = 0; if (this.ui.rot.length) this.ui.ubica(p => this.proyecta(p)); if (this.aPie) this.ui.miniatura(this.cam.pos.x, this.cam.pos.z, this.cam.yaw, Math.min(100, this.cam.hf * this.cam.zoom));
-    if (this.porSobre) { const q = this.porSobre; this.porSobre = null; this.sobre(...q); } if (this.porRefrescar) { this.porRefrescar = false; this.ui.refresca(); }
+    if (this.porSobre) { const q = this.porSobre; this.porSobre = null; this.sobre(...q); } if (this.porRefrescar) { this.porRefrescar = false; this.ui.refresca(); } if (this.cuadro % 12 === 0) this.ui.late();
   };
   estado() { const e = this.luz.e; return { modo: this.modo, esp: this.esp, vis: this.vis, sis: this.sis, paso: this.paso, e: { dia: e.dia, hora: e.hora, tiempo: e.tiempo }, paisaje: this.ext.vista, piso: this.ext.piso, manual: this.manual, tv: this.verTv, color: this.luz.e.color, canal: this.canalTv }; }
 }
@@ -255,7 +259,7 @@ async function arranca(previo = {}) {
     const cal = eligeCalidad(), cg = new Cargador(f => { const p = Math.round(f * 100); relleno.style.width = Math.max(3, p) + '%'; barra.setAttribute('aria-valuenow', p); avisa.textContent = p < 100 ? `Cargando el apartamento… ${p} %` : 'Calculando la luz…'; }), pesos = await cg.json('datos/pesos.json'); if (CALIDADES[cal].ligero) for (const k in pesos) if (/_n\.jpg$/.test(k)) delete pesos[k]; cg.pesos(pesos); cg.pide(Object.keys(pesos));
     const J = await cg.json('datos/apartamento.json'), G = await geometrias(J), app = window.apartamento = new App(J, G, cal, $('lienzo')); const mascotas = new Mascotas(app, SONDA_DE); await Promise.all([app.motor.cargaLuz(cg), app.motor.cargaTexturas(cg), mascotas.carga(cg).then(() => { app.mascotas = mascotas; mascotas.muestra = lee('mascotas') !== '0'; }).catch(e => console.warn('Sin mascotas:', e.message))]); avisa.textContent = 'Calculando la luz…'; await new Promise(r => setTimeout(r, 30));
     if (previo.e) Object.assign(app.luz.e, previo.e); if (previo.manual) app.manual = previo.manual; if (previo.tv) app.verTv = previo.tv; if (previo.color) app.luz.e.color = previo.color; app.canalTv = 'playa'; if (previo.canal) app.ponCanal2 = previo.canal; app.puntos = lee('puntos') !== '0'; app.ui = new Interfaz(app); const pv = previo.paisaje || lee('paisaje'); { const p = +(previo.piso || lee('piso')); if (PISOS.includes(p)) app.ext.piso = p; } app.ext.pon(VISTAS[pv] ? pv : 'miami'); app.ponCanal(app.ponCanal2 || 'playa'); $('abajo').hidden = false; app.modo = 'x'; app.mide(); app.luz.aplica();
-    if (previo.modo && !location.hash) { app.esp = previo.esp | 0; app.vis = previo.vis | 0; app.sis = previo.sis || 'desague'; app.paso = previo.paso | 0; app.ponModo(previo.modo, { ya: true }); } else if (!app.vaA(location.hash, true)) { app.modo = 'x'; app.ponModo('recorrido', { ya: true }); }
+    if (previo.modo && !location.hash) { app.esp = previo.esp | 0; app.vis = previo.vis | 0; app.sis = previo.sis || 'electrico'; app.paso = previo.paso | 0; app.ponModo(previo.modo, { ya: true }); } else if (!app.vaA(location.hash, true)) { app.modo = 'x'; app.ponModo('recorrido', { ya: true }); }
     { const act = Math.max(0, J.sondas.indexOf(SONDA_DE[ESPACIOS[app.esp].id] || 'sala')); app.lamparas(); Object.assign(app.luz.ve, app.luz.e.lam); app.cam.paso(.016); if (app.mascotas?.muestra && app.aPie) app.mascotas.empieza(cuartoEn(app.cam.pos.x, app.cam.pos.z)); app.aplicaLuz(); app.ext.pintaCielo(true); await app.motor.prepara(app.cam.cam, app.cam.lejos); while (app.motor.atiendeSondas(act)) await new Promise(r => setTimeout(r)); app.calibra(); }
     app.trasCorte = 2; app.oye(); app.ui.reloj(); app.bucle(performance.now()); app.listo = true; setTimeout(() => { $('carga').classList.add('fuera'); setTimeout(() => $('carga').hidden = true, 800); if (app.modo === 'recorrido') app.ui.pista(tacto ? 'Arrastra para mirar. Toca puertas y cajones para abrirlos, y el piso para caminar.' : 'Arrastra para mirar. Haz clic en puertas y cajones para abrirlos, y en el piso para caminar.', 9000); }, 60);
     window.claude?.hot?.snapshot?.(() => app.estado());

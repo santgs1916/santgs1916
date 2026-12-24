@@ -87,7 +87,7 @@ void main(){
   vec3 V = normalize(cameraPosition - vP), g = normalize(vN); float cara = gl_FrontFacing ? 1. : -1., Z = uExt > .5 ? uZonas.y : uZonas.x;
   #ifndef HOJA
     // al cortar los muros se ven macizos, no huecos: su interior y la losa que asoma entre ellos van de un solo color
-    if (uMaq > .5 && cara < 0. && uCorte > 90. && vP.y > .1 || uCorte < 90. && (cara < 0. && (uTipo > .5 || vP.y > uCorte - .45) || uTipo > 2.5 && g.y > .5)) { gl_FragColor = vec4(uLux > .5 ? vec3(.93, .92, .90) : vec3(.62, .66, .69) * uRefE.x * .45 * uZonas.x, 1.); return; }
+    if (uMaq > .5 && cara < 0. && uCorte > 90. && vP.y > .1 || uCorte < 90. && (cara < 0. && (uTipo > .5 || vP.y > uCorte - .45) || uTipo > 2.5 && g.y > .5)) { gl_FragColor = vec4(uLux > .5 ? vec3(.93, .92, .90) : uArcilla > .5 ? vec3(.115, .140, .175) * uMin : vec3(.62, .66, .69) * uRefE.x * .45 * uZonas.x, 1.); return; }
   #endif
   #ifdef HOJA
     g *= dot(g, V) < 0. ? -1. : 1.;
@@ -102,18 +102,18 @@ void main(){
     vec3 q0 = dFdx(vP), q1 = dFdy(vP); vec2 s0 = dFdx(vU), s1 = dFdy(vU); vec3 q1p = cross(q1, g), q0p = cross(g, q0), T = q1p * s0.x + q0p * s1.x, B = q1p * s0.y + q0p * s1.y; float dt = max(dot(T, T), dot(B, B)), sc = dt == 0. ? 0. : inversesqrt(dt);
     vec3 m = texture2D(uNorm, vU * uNe).xyz * 2. - 1.; m.xy *= uNf; n = normalize(T * (m.x * sc) + B * (m.y * sc) + g * m.z);
   #endif
-  a = mix(a, vec3(.80, .79, .77) * (.72 + .42 * dot(a, vec3(.33))), uArcilla);
-  float met = uSondaK > 0. ? uMet * (1. - uArcilla) : 0., nv = clamp(dot(n, V), .02, 1.);
+  float met = uSondaK > 0. ? uMet : 0., nv = clamp(dot(n, V), .02, 1.);
   vec3 E = texture2D(uLuz, vL).rgb, Eb = E;
   float ndl = dot(n, uSolDir), gdl = dot(g, uSolDir), so = 0.;
   #ifdef CON_NORMAL
     // el relieve también se nota con luz difusa: la sonda dice de dónde llega
     vec3 ia = textureCubeUV(uSonda, n, 1.).rgb, ib = textureCubeUV(uSonda, g, 1.).rgb; E *= clamp(dot(ia, vec3(.33)) / max(dot(ib, vec3(.33)), 1e-5), .55, 1.7);
   #endif
-  // maqueta de yeso: luz pareja de estudio para que se entienda la forma
+  // radiografía: el apartamento queda como una maqueta oscura que solo alumbran sus propias lámparas, y encima se ven las redes
+  if (uArcilla > .5) { float t = dot(a, vec3(.33)); vec3 am = vec3(.150, .176, .216) * (.62 + .60 * t) * uMin * (.56 + .32 * n.y + .17 * n.x + .11 * n.z), la = mix(vec3(.17) * (.55 + .8 * t), a, .55) * min(mix(vec3(dot(Eb, vec3(.33))), Eb, .62) * 1.9, vec3(1.5));
+    gl_FragColor = vec4((am + la) / PI + uMin * vec3(.030, .040, .054) * pow(1. - nv, 3.) + uEmi, uAlfaD > .5 ? length(cameraPosition - vP) : 1.); return; }
   float zs = uExt > .5 ? uZonas.w : uZonas.z; vec3 sol = uSolE;
-  if (uArcilla > .5) { E *= Z; zs *= Z * .5; Z = 1.; sol = mix(sol, vec3(dot(sol, vec3(.33))), .7); vec3 es = uMin * (.76 + .20 * n.y + .12 * n.x + .08 * n.z); E = max(mix(E, es, .60), es); }
-  else E = max(E, uMin * (.78 + .16 * n.y + .10 * n.x + .06 * n.z));   // caras que dan a los vecinos: solo se ven en la maqueta
+  E = max(E, uMin * (.78 + .16 * n.y + .10 * n.x + .06 * n.z));   // caras que dan a los vecinos: solo se ven en la maqueta
   #ifdef HOJA
     if (uSombraP.w > .5) { so = sombra(vP, uSolDir); float f = abs(ndl); E += sol * zs * so * (ndl > 0. ? f : f * .55); }
   #else
@@ -136,9 +136,9 @@ void main(){
       Rf = mix(Rf, s / 5., uPl0K.x * smoothstep(0., .05, min(min(u0.x, 1. - u0.x), min(u0.y, 1. - u0.y))));
     }
   #endif
-  Rf *= fs * (1. - uArcilla * .7);
+  Rf *= fs;
   #ifndef HOJA
-    if (so > 0.) L += uSolE * zs * so * ndl * brilloSol(n, V, uSolDir, rug) * f0 * (1. - uArcilla);
+    if (so > 0.) L += uSolE * zs * so * ndl * brilloSol(n, V, uSolDir, rug) * f0;
   #endif
   #ifdef TERCIOPELO
     L += a * E * pow(1. - nv, 3.5) * .16;
@@ -171,12 +171,12 @@ void main(){
 // Cortina de velo: deja pasar parte de la luz y se ve más tupida de lado
 const VELO = `
 ${COMUN}
-uniform sampler2D uLuz; uniform vec3 uCol; uniform float uLux; varying vec3 vP, vN, vC; varying vec2 vL, vU;
+uniform sampler2D uLuz; uniform vec3 uCol, uMin; uniform float uLux, uArcilla; varying vec3 vP, vN, vC; varying vec2 vL, vU;
 void main(){
   if (vP.y > uCorte) discard; vec3 V = normalize(cameraPosition - vP), n = normalize(vN); n *= dot(n, V) < 0. ? -1. : 1.;
   if (uLux > .5) { gl_FragColor = vec4(vec3(.6), .5) * vec4(vec3(.5), 1.); return; }
   float nv = clamp(dot(n, V), .05, 1.), hilo = .5 + .5 * sin(vU.x * 1400.) * sin(vU.y * 1400.) * exp(-length(fwidth(vU)) * 900.), a = 1. - pow(.42, 1. / nv) * (.92 + .16 * hilo);
-  vec3 E = texture2D(uLuz, vL).rgb; float d = dot(n, uSolDir); if (uSombraP.w > .5) E += uSolE * uZonas.z * sombra(vP, uSolDir) * (d > 0. ? d : -d * .62);
+  vec3 E = texture2D(uLuz, vL).rgb; float d = dot(n, uSolDir); if (uSombraP.w > .5) E += uSolE * uZonas.z * sombra(vP, uSolDir) * (d > 0. ? d : -d * .62); if (uArcilla > .5) { a *= .6; E = min(dot(E, vec3(.33)), .5) * vec3(.60, .56, .50) + uMin * .10; }
   gl_FragColor = vec4(uCol * vC * E / PI * uZonas.x * a, a);
 }`;
 
