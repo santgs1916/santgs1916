@@ -5,25 +5,29 @@ import { b64 } from './datos.js';
 const RAD = Math.PI / 180, V3 = THREE.Vector3, lim = (v, a, b) => Math.max(a, Math.min(b, v)), suave = t => t * t * (3 - 2 * t), giro = a => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
 // p: dónde se para la persona, m: a dónde mira, h: ángulo horizontal
 export const ESPACIOS = [
-  { id: 'sala', nombre: 'Sala', area: 8.8, vistas: [{ t: 'Sofá, balcón y comedor', p: [3.45, 1.55, 4.75], m: [.6, .95, 2.6], h: 78 }, { t: 'Desde el balcón hacia adentro', p: [.45, 1.6, 4.55], m: [3.2, .9, 2.2], h: 78 }, { t: 'Sentado en el sofá', p: [1.3, 1.16, 2.98], m: [1.24, .98, 5.3], h: 84 }] },
-  { id: 'comedor', nombre: 'Comedor', area: 9.6, vistas: [{ t: 'Mesa y cuadros', p: [3.5, 1.5, 2.6], m: [1.45, 1.12, .3], h: 76 }, { t: 'Aparador y ventana', p: [3.35, 1.5, 1.0], m: [.1, 1.1, 1.65], h: 74 }] },
-  { id: 'cocina', nombre: 'Cocina', area: 7.3, vistas: [{ t: 'Cocina completa', p: [3.35, 1.6, 2.35], m: [5.6, 1.15, .7], h: 80 }, { t: 'De frente al mesón', p: [4.75, 1.55, 2.75], m: [4.98, 1.18, .2], h: 82 }, { t: 'Estufa y nevera', p: [4.3, 1.55, 1.62], m: [6.2, 1.12, 1.5], h: 86 }, { t: 'La barra por dentro', p: [5.35, 1.55, 2.35], m: [4.0, .72, 1.75], h: 82 }] },
-  { id: 'estudio', nombre: 'Escritorio', area: 2.3, vistas: [{ t: 'Escritorio', p: [3.9, 1.5, 3.2], m: [4.4, .95, 4.8], h: 80 }] },
-  { id: 'entrada', nombre: 'Entrada', area: 3.2, vistas: [{ t: 'Al entrar', p: [5.3, 1.55, 3.62], m: [1.6, 1.1, 3.95], h: 84 }, { t: 'Clóset de abrigos', p: [5.6, 1.5, 3.2], m: [5.6, 1.15, 4.7], h: 84, abre: ['abrigos_1', 'abrigos_2'] }, { t: 'Puerta principal', p: [4.6, 1.6, 3.6], m: [6.2, 1.1, 3.6], h: 78 }] },
-  { id: 'habitacion', nombre: 'Habitación', area: 14.7, vistas: [{ t: 'Cama y ventana', p: [1.55, 1.6, 6.75], m: [-.9, .75, 8.7], h: 80 }, { t: 'Hacia el clóset', p: [-1.2, 1.6, 6.6], m: [1.6, .9, 8.4], h: 80 }, { t: 'Clóset por dentro', p: [.35, 1.5, 7.05], m: [2.3, 1.05, 7.72], h: 84, abre: ['closet_1'] }] },
-  { id: 'bano', nombre: 'Baño', area: 3.8, vistas: [{ t: 'Al entrar', p: [3.0, 1.55, 6.72], m: [3.6, 1.08, 8.6], h: 82 }, { t: 'Lavamanos y espejo', p: [2.9, 1.55, 7.75], m: [4.1, 1.12, 7.0], h: 80 }] },
-  { id: 'ropas', nombre: 'Clóset de ropas', area: 1.0, vistas: [{ t: 'Torre de lavado', p: [2.85, 1.45, 5.62], m: [4.5, 1.08, 5.52], h: 70, abre: ['puerta_lav'] }] },
-  { id: 'balcon', nombre: 'Balcón', area: 13.5, vistas: [{ t: 'Mesa y vista', p: [-1.0, 1.6, 5.0], m: [-1.9, .75, 1.2], h: 84 }, { t: 'La vista', p: [-1.4, 1.6, 1.95], m: [-9, 1.0, 1.5], h: 88 }, { t: 'Reposera', p: [-.75, 1.6, .75], m: [-2.0, .6, 4.6], h: 80 }] },
+  { id: 'sala', nombre: 'Sala', area: 31.5, vistas: [{ t: 'Sofá, televisor y terraza', p: [5.35, 1.58, 3.75], m: [1.35, 1.0, 6.5], h: 76 }, { t: 'La ciudad desde la sala', p: [5.0, 1.58, 5.35], m: [-3, 1.12, 4.35], h: 78 }, { t: 'El televisor', p: [2.62, 1.55, 3.62], m: [2.22, 1.12, 7.8], h: 78 }, { t: 'Sentado en el sofá', p: [2.35, 1.14, 4.72], m: [2.0, 1.16, 7.7], h: 84 }, { t: 'Desde el ventanal hacia adentro', p: [.42, 1.6, 7.25], m: [4.9, 1.0, 3.1], h: 80 }] },
+  { id: 'comedor', nombre: 'Comedor', area: 17.6, vistas: [{ t: 'La mesa y la bahía', p: [5.15, 1.58, 3.25], m: [1.2, 1.0, 1.25], h: 76 }, { t: 'Mesa, cuadros y aparador', p: [4.45, 1.58, 4.15], m: [2.5, .98, .55], h: 78 }] },
+  { id: 'cocina', nombre: 'Cocina', area: 16.5, vistas: [{ t: 'Cocina completa', p: [6.2, 1.6, 3.98], m: [8.85, 1.02, .85], h: 82 }, { t: 'La isla', p: [5.35, 1.52, 4.0], m: [7.7, .86, 1.9], h: 66 }, { t: 'De frente al mesón', p: [7.9, 1.55, 3.45], m: [8.1, 1.2, .2], h: 84 }, { t: 'Desde la nevera hacia la bahía', p: [9.55, 1.6, 3.35], m: [6.7, 1.05, .9], h: 82 }] },
+  { id: 'estudio', nombre: 'Estudio', area: 6.9, vistas: [{ t: 'Escritorio', p: [7.95, 1.58, 4.95], m: [7.25, 1.05, 7.2], h: 82 }, { t: 'Biblioteca y vidrio', p: [8.28, 1.58, 7.1], m: [6.55, 1.02, 5.1], h: 82 }] },
+  { id: 'entrada', nombre: 'Entrada', area: 6.0, vistas: [{ t: 'Al entrar', p: [10.05, 1.6, 4.35], m: [9.0, 1.15, 7.3], h: 84 }, { t: 'La primera vista del apartamento', p: [9.9, 1.6, 4.1], m: [3.5, 1.05, 4.0], h: 74 }, { t: 'Puerta principal', p: [9.2, 1.6, 6.85], m: [9.85, 1.12, 3.9], h: 82 }, { t: 'Clóset de abrigos', p: [9.6, 1.55, 5.6], m: [9.75, 1.12, 7.6], h: 80, abre: ['abrigos_1', 'abrigos_2'] }] },
+  { id: 'habitacion', nombre: 'Habitación', area: 27.5, vistas: [{ t: 'Cama y ciudad', p: [3.55, 1.6, 8.75], m: [-1.1, .92, 11.35], h: 80 }, { t: 'El televisor desde la cama', p: [.2, 1.08, 11.75], m: [.2, 1.26, 8.1], h: 84 }, { t: 'La cama de frente', p: [.15, 1.58, 8.55], m: [.2, .82, 12.3], h: 84 }, { t: 'Hacia el clóset', p: [-1.6, 1.6, 8.5], m: [2.3, .95, 11.7], h: 80 }, { t: 'Clóset por dentro', p: [2.45, 1.55, 10.2], m: [4.1, 1.1, 11.0], h: 84, abre: ['closet_1'] }] },
+  { id: 'bano', nombre: 'Baño', area: 16.1, vistas: [{ t: 'Al entrar', p: [3.2, 1.6, 12.95], m: [.1, .98, 14.6], h: 80 }, { t: 'Tina con vista', p: [1.35, 1.6, 13.3], m: [-1.7, .72, 14.4], h: 78 }, { t: 'Lavamanos y espejo', p: [-.5, 1.58, 13.05], m: [1.7, 1.08, 15.2], h: 82 }] },
+  { id: 'pasillo', nombre: 'Pasillo', area: 2.9, vistas: [{ t: 'Hacia la habitación', p: [5.05, 1.6, 7.4], m: [5.08, 1.2, 10.2], h: 74 }] },
+  { id: 'social', nombre: 'Baño social', area: 3.6, vistas: [{ t: 'Al entrar', p: [4.78, 1.6, 10.62], m: [5.65, 1.02, 12.2], h: 86, abre: ['puerta_social'] }] },
+  { id: 'ropas', nombre: 'Ropas', area: 4.2, vistas: [{ t: 'Lavado', p: [5.95, 1.6, 8.3], m: [6.95, 1.02, 9.75], h: 88, abre: ['puerta_lav'] }, { t: 'Tablero y calentador', p: [6.55, 1.58, 9.35], m: [6.5, 1.35, 8.0], h: 82, abre: ['tablero'] }] },
+  { id: 'balcon', nombre: 'Terraza', area: 22.5, vistas: [{ t: 'La vista', p: [-1.5, 1.62, 4.4], m: [-40, -7.5, -4], h: 84 }, { t: 'Terraza y bahía', p: [-.95, 1.6, 7.1], m: [-1.95, .85, 2.0], h: 82 }, { t: 'Hacia el sur', p: [-.9, 1.6, .5], m: [-1.7, .8, 5.6], h: 82 }] },
 ];
+// En qué espacio cae un punto, según los rectángulos de cada cuarto
+let CUARTOS = null; const NOMBRE = { lav: 'ropas', abrigos: 'entrada', closet: 'habitacion', hab: 'habitacion' };
 export function cuartoEn(x, z) {
-  if (x < -.2 && z < 5.6) return 'balcon'; if (x > 2.64 && z > 6.52) return 'bano'; if (z > 5.41 && x < 2.55) return 'habitacion'; if (x > 3.76 && z > 4.95 && x < 4.9) return 'ropas'; if (x > 5.0 && z > 3.0) return 'entrada'; if (x > 3.7 && z > 3.06) return 'estudio'; if (x > 3.7) return 'cocina'; if (z > 5.0 && x > 2.64) return 'pasillo'; return z < 2.55 ? 'comedor' : 'sala';
+  for (const k in CUARTOS) for (const [x0, x1, z0, z1] of CUARTOS[k]) if (x > x0 && x < x1 && z > z0 && z < z1) return k === 'sala' ? z < 3.75 && x < 5.9 ? 'comedor' : x > 8.67 ? 'entrada' : 'sala' : NOMBRE[k] || k;
+  return x < 0 && z < 7.9 ? 'balcon' : 'sala';
 }
-const VANOS = [['puerta_hab', 2.45, 2.70, 5.52, 6.32], ['puerta_bano', 2.70, 3.46, 6.42, 6.63], ['puerta_balcon', -.25, .05, 4.27, 5.34]];
 
 export class Camara {
   constructor(J, piezas) {
-    this.pz = piezas; this.cam = new THREE.PerspectiveCamera(60, 1, .045, 70); this.lejos = new THREE.PerspectiveCamera(60, 1, 1.2, 32000); this.modo = 'pie'; this.pos = new V3(3.45, 1.55, 4.75); this.yaw = 0; this.pit = 0; this.hf = 78; this.zoom = 1; this.vy = this.vp = 0; this.asp = 1; this.vw = this.vh = 1; this.tecla = new Set(); this.vel = new V3();
-    this.orb = { t: new V3(1.65, 0, 4.43), az: 0, el: 90, d: 14.5, f: 47, r: .92, min: 6 }; this.vaz = this.vel_ = this.desp = 0; this.viaje = null; this.reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    CUARTOS = J.cuartos; this.pasos = J.pasos; this.pz = piezas; this.cam = new THREE.PerspectiveCamera(60, 1, .045, 70); this.lejos = new THREE.PerspectiveCamera(60, 1, 4, 60000); this.modo = 'pie'; this.pos = new V3(5.35, 1.58, 3.75); this.yaw = 0; this.pit = 0; this.hf = 78; this.zoom = 1; this.vy = this.vp = 0; this.asp = 1; this.vw = this.vh = 1; this.tecla = new Set(); this.vel = new V3();
+    this.orb = { t: new V3(3.6, 0, 7.75), az: 0, el: 90, d: 23, f: 47, r: .92, min: 6 }; this.vaz = this.vel_ = this.desp = 0; this.viaje = null; this.reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const n = this.nav = J.nav, b = b64(n.bits), N = n.w * n.h; n.ok = new Uint8Array(N); for (let i = 0; i < N; i++) n.ok[i] = b[i >> 3] >> (7 - (i & 7)) & 1;
     const D = n.lib = new Uint8Array(N).fill(255), q = []; for (let i = 0; i < N; i++) if (!n.ok[i]) { D[i] = 0; q.push(i); } for (let k = 0; k < q.length; k++) { const i = q[k], x = i % n.w, d = D[i] + 1; if (d > 12) continue; for (const [a, o] of [[x > 0, -1], [x < n.w - 1, 1], [true, -n.w], [true, n.w]]) { const j = i + o; if (a && j >= 0 && j < N && D[j] > d) { D[j] = d; q.push(j); } } }
     this.mira(...ESPACIOS[0].vistas[0].m);
@@ -55,8 +59,8 @@ export class Camara {
     if (this.modo !== 'pie' || this.reducido) return this.vuela(() => { this.modo = 'pie'; this.pos.set(...p); this.hf = h; this.zoom = 1; if (m) this.mira(...m); }, alLlegar);
     const C = this.camino([this.pos.x, this.pos.z], [p[0], p[2]]); if (!C) return this.vuela(() => { this.pos.set(...p); this.hf = h; this.zoom = 1; if (m) this.mira(...m); }, alLlegar);
     const S = [0]; for (let i = 1; i < C.length; i++) S.push(S[i - 1] + Math.hypot(C[i][0] - C[i - 1][0], C[i][1] - C[i - 1][1])); const L = S[S.length - 1], fin = m ? Camara.rumbo(p, m) : null, dg = fin ? Math.abs(giro(fin[0] - this.yaw)) : 0;
-    for (const [id, x0, x1, z0, z1] of VANOS) if (!this.pz.abierta(id) && C.some(c => c[0] > x0 - .05 && c[0] < x1 + .05 && c[1] > z0 && c[1] < z1)) this.pz.abre(id);
-    this.viaje = { tipo: 'pie', C, S, L, t: 0, T: lim(L / 1.75 + .45, Math.max(.7, dg * .55), 5.2), fin, h0: this.hf, z0: this.zoom, h, y0: this.pos.y, y1: p[1], yaw0: this.yaw, pit0: this.pit, alLlegar }; this.vy = this.vp = 0;
+    for (const [id, x0, x1, z0, z1] of this.pasos) if (!this.pz.abierta(id) && C.some((c, i) => { const b = C[i + 1] || c; for (let k = 0; k < 1; k += .1) { const x = c[0] + (b[0] - c[0]) * k, z = c[1] + (b[1] - c[1]) * k; if (x > x0 - .08 && x < x1 + .08 && z > z0 - .08 && z < z1 + .08) return true; } return false; })) this.pz.abre(id);
+    this.viaje = { tipo: 'pie', C, S, L, t: 0, T: lim(L / 2.1 + .45, Math.max(.7, dg * .55), 5.6), fin, h0: this.hf, z0: this.zoom, h, y0: this.pos.y, y1: p[1], yaw0: this.yaw, pit0: this.pit, alLlegar }; this.vy = this.vp = 0;
   }
   // Vuelo directo entre dos estados cualesquiera
   vuela(cambia, alLlegar, T) { const a = this.estado(); cambia(); const b = this.estado(), d = a.p.distanceTo(b.p); this.vy = this.vp = this.vaz = 0; if (this.reducido) { this.viaje = null; alLlegar?.(); this.corte?.(); return; } this.viaje = { tipo: 'vuelo', a, b, t: 0, T: T || lim(.7 + d * .13, .8, 2.6), alLlegar }; }
@@ -84,6 +88,6 @@ export class Camara {
     if (this.modo === 'pie') { const k = this.vfov(this.hf * this.zoom) * RAD / alto * 1.05; this.yaw += dx * k; this.pit = lim(this.pit + dy * k, -1.35, 1.2); if (dt > 0) { this.vy = this.vy * .6 + dx * k / dt * .4; this.vp = this.vp * .6 + dy * k / dt * .4; } }
     else { const o = this.orb, k = 200 / alto; o.az -= dx * k; o.el = lim(o.el + dy * k * .7, o.min, 90); if (dt > 0) { this.vaz = this.vaz * .6 - dx * k / dt * .4; this.vel_ = this.vel_ * .6 + dy * k * .7 / dt * .4; } }
   }
-  desplaza(dx, dy, alto) { if (this.modo === 'pie') return; const o = this.orb, k = 2 * o.d * Math.tan(this.forb(o.f) * RAD / 2) / alto, a = o.az * RAD, s = Math.sin(o.el * RAD) * .7 + .3; o.t.x = lim(o.t.x - (dx * Math.cos(a) + dy * Math.sin(a) / s) * k, -2.5, 6.3); o.t.z = lim(o.t.z - (-dx * Math.sin(a) + dy * Math.cos(a) / s) * k, 0, 9.3); }
-  acerca(f) { if (this.viaje) return; if (this.modo === 'pie') this.zoom = lim(this.zoom * f, .38, 1.22); else this.orb.d = lim(this.orb.d * f, 2.5, 60); }
+  desplaza(dx, dy, alto) { if (this.modo === 'pie') return; const o = this.orb, k = 2 * o.d * Math.tan(this.forb(o.f) * RAD / 2) / alto, a = o.az * RAD, s = Math.sin(o.el * RAD) * .7 + .3; o.t.x = lim(o.t.x - (dx * Math.cos(a) + dy * Math.sin(a) / s) * k, -3.2, 10.4); o.t.z = lim(o.t.z - (-dx * Math.sin(a) + dy * Math.cos(a) / s) * k, 0, 15.5); }
+  acerca(f) { if (this.viaje) return; if (this.modo === 'pie') this.zoom = lim(this.zoom * f, .38, 1.22); else this.orb.d = lim(this.orb.d * f, 3, 90); }
 }

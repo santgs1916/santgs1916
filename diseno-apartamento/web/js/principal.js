@@ -4,33 +4,40 @@ import { Cargador, geometrias, BASE } from './datos.js';
 import { Motor, CALIDADES } from './motor.js';
 import { U } from './sombreado.js';
 import { Cielo, pesosSol, luma } from './cielo.js';
-import { Exterior, VISTAS } from './exterior.js';
-import { LuzDia, RUMBOS, TIEMPOS, LUGARES, CUARTOS_LUZ } from './luzdia.js';
+import { Exterior, VISTAS, PISOS } from './exterior.js';
+import { LuzDia, CUARTOS_LUZ, LUCES, ESCENAS } from './luzdia.js';
 import { Piezas } from './piezas.js';
+import { Teles, MEDIA } from './teles.js';
 import { Camara, ESPACIOS, cuartoEn } from './andar.js';
 import { Instalaciones, PASOS, SISTEMAS } from './instal.js';
 import { Interfaz, MODOS, $ } from './interfaz.js';
 
 const V = THREE.Vector3, entre = (v, a, b) => Math.max(a, Math.min(b, v)), movil = () => matchMedia('(max-width:860px)').matches, tacto = matchMedia('(pointer:coarse)').matches;
-const guarda = (k, v) => { try { localStorage.setItem('apto.' + k, v); } catch { /* sin memoria local */ } }, lee = k => { try { return localStorage.getItem('apto.' + k); } catch { return null; } };
-const LUZ_DE = { sala: [['sala', 'Luces de techo'], ['tv', 'Televisor']], comedor: [['sala', 'Luces de techo']], cocina: [['cocina', 'Luces de techo']], estudio: [['entrada', 'Luces de techo']], entrada: [['entrada', 'Luces de techo']], habitacion: [['habitacion', 'Luces de techo'], ['mesas', 'Lámparas de noche']], bano: [['bano', 'Luces de techo']], ropas: [['servicio', 'Luz de techo']], balcon: [['balcon', 'Aplique de pared']] };
-const LAMPARA = { luces_sala: 'sala', luces_cocina: 'cocina', luces_entrada: 'entrada', luces_habitacion: 'habitacion', luces_bano: 'bano', luces_servicio: 'servicio', lampara_1: 'mesas', lampara_2: 'mesas', luz_balcon: 'balcon', televisor: 'tv' };
+const guarda = (k, v) => { try { localStorage.setItem('apto2.' + k, v); } catch { /* sin memoria local */ } }, lee = k => { try { return localStorage.getItem('apto2.' + k); } catch { return null; } };
+export const LUZ_DE = { sala: ['sala', 'sala_led', 'pie'], comedor: ['comedor', 'sala_led', 'sala'], cocina: ['cocina', 'cocina_led', 'isla'], estudio: ['estudio'], entrada: ['entrada'], pasillo: ['entrada'], habitacion: ['habitacion', 'hab_led', 'mesas'], bano: ['bano', 'bano_led'], social: ['social'], ropas: ['servicio'], balcon: ['balcon'] };
+export const TELE_DE = { sala: 'sala', comedor: 'sala', habitacion: 'hab', estudio: 'estudio' }, CINE = { sala: 'cine_sala', hab: 'cine_hab' }, HALO = { sala: 'tv_sala', hab: 'tv_hab' };
+const LAMPARA = { luces_sala: ['sala', 'sala_led'], luces_cocina: ['cocina', 'cocina_led'], luces_entrada: ['entrada'], luces_estudio: ['estudio'], luces_habitacion: ['habitacion', 'hab_led'], luces_bano: ['bano'], luces_social: ['social'], luces_servicio: ['servicio'], luz_balcon: ['balcon'], lampara_arco: ['pie'], lampara_comedor: ['comedor'], lamparas_isla: ['isla'], lampara_estudio: ['estudio'], lampara_1: ['mesas'], lampara_2: ['mesas'], espejo_tocador: ['bano_led'], espejo_social: ['social'] };
+const TELE = { tv_sala: 'sala', tv_hab: 'hab', televisor: 'estudio', portatil: 'pc' };
+// qué breaker alimenta cada luz
+export const CIRCUITO = { sala: 'luz_social', comedor: 'luz_social', balcon: 'luz_social', cocina: 'luz_cocina', isla: 'luz_cocina', entrada: 'luz_cocina', habitacion: 'luz_hab', estudio: 'luz_hab', bano: 'luz_banos', bano_led: 'luz_banos', social: 'luz_banos', servicio: 'luz_banos', sala_led: 'tiras', hab_led: 'tiras', tv_sala: 'tiras', cine_sala: 'tiras', tv_hab: 'tiras', cine_hab: 'tiras', cocina_led: 'tiras', pie: 'tomas_sala', mesas: 'tomas_hab' };
 const NIVELES = [1, .86, .74, .63, .54, .46];   // resolución mientras algo se mueve
-const DIA = { mesas: 1, bano: 1, corredor: 1 }, NOCHE = { ...DIA, sala: 1, cocina: 1, entrada: 1, balcon: 1 };   // luces que vienen prendidas
-const HAB = { ropas: ['pasillo'], balcon: [], estudio: [] }, ADEMAS = { balcon: ['puerta_balcon'] };
-const PARTES = { muebles_bajos: 'coc_', muebles_aereos: 'aer_', barra: 'barra_', mueble_tv: 'tv_', aparador: 'apar_', closet: 'closet_', closet_abrigos: 'abrigos_', mesa_noche_1: 'noche_1', mesa_noche_2: 'noche_2', lavamanos: 'lavamanos_', ventana_comedor: 'vent_com', ventana_hab: 'vent_hab', estufa: ['horno', 'estufa_gaveta'], torre_lavado: ['puerta_lav', 'lavadora', 'secadora'], lavaplatos: 'coc_lp_', ropa: ['closet_1'], nevera: ['nevera', 'nevera_cong'] };
-const ANTES = { ropa: ['closet_1'], tablero: ['abrigos_2', 'tablero'], torre_lavado: ['puerta_lav'], repisa_ropas: ['puerta_lav'], luces_servicio: ['puerta_lav'], llave_gas: ['coc_gas'] };
-const DESDE = { luces_servicio: { p: [3.6, 1.2, 5.56], m: [4.05, 1.87, 5.52], h: 88 }, llave_gas: { p: [4.95, .98, 2.02], m: [5.96, .40, 1.88], h: 52 } };   // piezas escondidas: el lugar desde donde sí se ven
-const CENTROS = [['Comedor', '9,6 m²', 1.45, 1.25], ['Sala', '8,8 m²', 1.6, 3.75], ['Cocina', '7,3 m²', 4.95, 1.75], ['Escritorio', '2,3 m²', 4.35, 4.0], ['Entrada', '3,2 m²', 5.6, 3.55], ['Habitación', '14,7 m²', .35, 7.4], ['Baño', '3,8 m²', 3.25, 7.6], ['Ropas', '1 m²', 4.35, 5.5], ['Pasillo', '1,7 m²', 3.2, 5.75], ['Balcón', '13,5 m²', -1.5, 3.0]];
-const LUZ_EN = { Comedor: 'comedor', Sala: 'sala', Cocina: 'cocina', Escritorio: 'estudio', Entrada: 'entrada', 'Habitación': 'habitacion', 'Baño': 'bano', Ropas: 'ropas', Pasillo: 'pasillo', 'Balcón': 'balcon' };
+const DIA = { entrada: .7, social: 1, servicio: .7, tv_sala: 1, tv_hab: 1 };   // de día: solo donde no hay ventana
+export const SONDA_DE = { sala: 'sala', comedor: 'sala', cocina: 'cocina', estudio: 'estudio', entrada: 'entrada', pasillo: 'pasillo', habitacion: 'hab', bano: 'bano', social: 'social', ropas: 'lav', balcon: 'balcon' };
+const NODOS_DE = { ropas: ['puerta_lav', 'lavadora', 'secadora', 'tablero', 'ropas_p1', 'ropas_p2'], social: ['puerta_social', 'sanitario_social'], pasillo: ['puerta_hab', 'puerta_lav', 'puerta_social'], balcon: ['puerta_balcon', 'vent_com_n', 'vent_com_s'] };
+const PARTES = { muebles_bajos: 'coc_', muebles_aereos: 'aer_', columna_cafe: 'cafe_', cava: ['cava'], despensa: 'despensa_', barra: ['barra_caj_1', 'barra_caj_2', 'barra_caj_3', 'barra_p1', 'barra_p2', 'isla_caj_1', 'isla_caj_2'], mueble_tv: 'tv_caj', mueble_hab: 'hab_caj', biblioteca: 'est_p', aparador: 'apar_', closet: 'closet_', closet_abrigos: 'abrigos_', mesa_noche_1: 'noche_1', mesa_noche_2: 'noche_2', lavamanos: 'lavamanos_', tocador: 'tocador_', ventana_comedor: 'vent_com', ventana_hab: 'vent_hab', estufa: ['horno', 'estufa_gaveta'], torre_lavado: ['puerta_lav', 'lavadora', 'secadora'], mueble_ropas: 'ropas_p', lavaplatos: 'coc_lp_', ropa: ['closet_1'], nevera: ['nevera', 'nevera_cong'] };
+const LAV = ['puerta_lav'], SOC = ['puerta_social'], ANTES = { ropa: ['closet_1'], tablero: ['puerta_lav', 'tablero'], torre_lavado: LAV, repisa_ropas: LAV, luces_servicio: LAV, calentador: LAV, centro_gas: LAV, agua_calentador: LAV, detector_gas: LAV, mueble_ropas: LAV, arenero: LAV, llave_gas: ['coc_gas'], muro_social: SOC, lavamanos_social: SOC, espejo_social: SOC, sanitario_social: SOC, papel_social: SOC, canasto_social: SOC, luces_social: SOC };
+const DESDE = { luces_servicio: { p: [6.0, 1.2, 8.5], m: [6.9, 2.6, 9.4], h: 84 }, llave_gas: { p: [9.0, 1.0, 1.95], m: [10.19, .42, 1.91], h: 54 }, luces_social: { p: [4.85, 1.2, 10.7], m: [5.5, 2.5, 11.7], h: 88 } };   // piezas escondidas: el lugar desde donde sí se ven
+export const AREA = { dentro: 172, terraza: 25 }, PLANO = { x: -3.75, z: -.45, w: 14.6, h: 16.4 };   // recuadro del plano pequeño
+const CENTROS = [['Comedor', '17,6 m²', 2.7, 1.95], ['Sala', '46 m²', 3.1, 5.4], ['Cocina', '16,5 m²', 8.2, 1.7], ['Estudio', '6,9 m²', 7.45, 6.2], ['Entrada', '6,2 m²', 9.6, 5.4], ['Habitación', '30,8 m²', .9, 10.2], ['Baño', '16,6 m²', .8, 14.1], ['Ropas', '4,3 m²', 6.7, 9.1], ['Pasillo', '3,1 m²', 5.05, 9.0], ['Baño social', '3,6 m²', 5.3, 11.5], ['Terraza', '25 m²', -1.75, 3.9]];
+const LUZ_EN = { Comedor: 'comedor', Sala: 'sala', Cocina: 'cocina', Estudio: 'estudio', Entrada: 'entrada', 'Habitación': 'habitacion', 'Baño': 'bano', Ropas: 'ropas', Pasillo: 'pasillo', 'Baño social': 'social', Terraza: 'balcon' };
 
 class App {
   constructor(J, grupos, calidad, lienzo) {
-    this.J = J; this.lienzo = lienzo; this.calidad = calidad; this.motor = new Motor(lienzo, J, grupos, calidad); this.cielo = new Cielo(); this.ext = new Exterior(this.motor, this.cielo); this.motor.exterior = this.ext;
+    this.J = J; this.lienzo = lienzo; this.calidad = calidad; this.motor = new Motor(lienzo, J, grupos, calidad); this.cielo = new Cielo(); this.ext = new Exterior(this.motor, this.cielo); this.motor.exterior = this.ext; this.teles = new Teles(this.motor, this.ext.u.uRuido.value);
     this.luz = new LuzDia(J, this.motor, this.ext, this.cielo); this.pz = new Piezas(J, this.motor); this.cam = new Camara(J, this.pz); this.inst = new Instalaciones(this.motor, this.pz.gan); this.pz.fz.value = 1;
-    this.modo = 'recorrido'; this.esp = 0; this.vis = 0; this.fuera = false; this.mq = { v: 'imagen', corte: 2.65, nombres: true, techo: false }; this.lux = { mapa: true, arriba: true, lamp: false }; this.sis = 'desague'; this.paso = 0; this.solo = null; this.flujo = !this.cam.reducido; this.jugando = false; this.puntos = true; this.manual = {}; this.abiertosPaso = [];
+    this.modo = 'recorrido'; this.esp = 0; this.vis = 0; this.fuera = false; this.mq = { v: 'arriba', corte: 2.65, nombres: true, techo: false }; this.lux = { mapa: true, arriba: true, lamp: false }; this.sis = 'desague'; this.paso = 0; this.solo = null; this.flujo = !this.cam.reducido; this.jugando = false; this.puntos = true; this.manual = {}; this.escena = null; this.verTv = { sala: 1, hab: 1, estudio: 0, pc: 1 }; this.abiertosPaso = []; this.cada = 2; this.tomas = Object.fromEntries(J.tomas.map((t, i) => ['interruptor_' + i, t.g || []]));
     this.nivel = 0; this.ritmo = { m: 0, n: 0, bien: 0, base: .0167, tope: -1, hasta: 0, espera: 15 }; this.quietoT = 9; this.cuadro = 0; this.cam.corte = () => this.destello();
-    this.pz.alCambiar = (id, v) => { this.ui.nodo(id, v); this.porRefrescar = true; };
+    this.pz.alCambiar = (id, v) => { this.ui.nodo(id, v); this.porRefrescar = true; if (id.startsWith('brk_')) this.pideLuz(); };
     this.motor.alPerder = () => this.aviso('La tarjeta gráfica se reinició. Vuelve a cargar la página para seguir.', true);
   }
   imagen(r) { return BASE.dentro ? 'data:image/jpeg;base64,' + BASE.dentro[r] : r; }
@@ -78,12 +85,12 @@ class App {
     if (!this.aPie || (this.modo !== 'recorrido' && this.modo !== 'luz')) { this.modo = 'x'; this.ponModo('recorrido'); return; } this.cam.camina(q.p, q.m, q.h); this.ui.refresca(); this.ui.pinta(); this.ruta(); $('e-' + id).scrollIntoView({ inline: 'center', block: 'nearest', behavior: this.cam.reducido ? 'auto' : 'smooth' });
   }
   otraVista(d) { const n = ESPACIOS[this.esp].vistas.length; if (this.fuera) return this.visita(ESPACIOS[this.esp].id, this.vis); let v = this.vis + d, e = this.esp; if (v >= n) { e = (e + 1) % ESPACIOS.length; v = 0; } else if (v < 0) { e = (e + ESPACIOS.length - 1) % ESPACIOS.length; v = ESPACIOS[e].vistas.length - 1; } this.visita(ESPACIOS[e].id, v); }
-  nombreAqui() { if (this.fuera && this.cuarto === 'pasillo') return 'Pasillo'; return ESPACIOS[this.esp].nombre; }
-  nodosAqui() { const id = ESPACIOS[this.esp].id, h = HAB[id] || [id], m = ADEMAS[id] || []; return this.J.nodos.filter(n => h.includes(n.hab) || m.includes(n.id)); }
+  nombreAqui() { return ESPACIOS[this.esp].nombre; }
+  nodosAqui() { const id = ESPACIOS[this.esp].id, L = NODOS_DE[id]; return this.J.nodos.filter(n => L ? L.includes(n.id) : n.hab === id); }
   abreAqui() { const L = new Set(this.nodosAqui().map(n => n.id)), ab = this.nodosAqui().some(n => this.pz.abierta(n.id) && !(n.ini > .5)); if (ab) { for (const n of this.nodosAqui()) if (this.pz.abierta(n.id) && !(n.ini > .5)) this.pz.cierra(n.id); } else this.pz.todo(true, n => L.has(n.id)); }
   cambia(id, desdeLista) { const v = this.pz.cambia(id); if (desdeLista && v && this.aPie) { const n = this.J.nodos[this.pz.ix[id]]; if (!this.seVe(n)) this.acercate(n, new Set([id, ...(n.req || [])]), .9); } return v; }
   caminaA(x, z, m = null, h) { const c = this.cam.cerca(x, z); if (!c) return; this.ui.ficha(null); this.pz.marca(null); this.elegido = null; this.fuera = true; this.cam.camina([c[0], 1.58, c[1]], m, h ?? entre(this.cam.hf, 74, 86)); this.ui.refresca(); }
-  tocaPlano(u, v) { if (this.aPie) this.caminaA(u * 9.6 - 2.95, v * 10.69 - .62); }
+  tocaPlano(u, v) { if (this.aPie) this.caminaA(u * PLANO.w + PLANO.x, v * PLANO.h + PLANO.z); }
   // ¿el objeto está en pantalla y sin nada delante?
   seVe(q) { const p = q.punto ? new V(...q.punto).applyMatrix4(this.pz.M[this.pz.ix[q.id] + 1]) : this.pz.caja(q).getCenter(new V()), s = this.proyecta(p.toArray()); if (!s || s[0] < 40 || s[1] < 70 || s[0] > this.zona[2] - 40 || s[1] > this.zona[3] - 20) return false; const o = this.cam.cam.position, d = p.clone().sub(o), l = d.length(); if (l > 4.2) return false; const r = this.pz.rayo(o, d.normalize()); return !r || r.d > l - .12; }
   // Busca el mejor lugar para ver algo de frente, sin muebles en medio
@@ -96,36 +103,55 @@ class App {
   vistaDe(q) { return DESDE[q.id] || this.mejorVista(q, new Set(ANTES[q.id] || [])); }
   acercate(q, pasa) { const v = q.desc === undefined ? this.mejorVista(q, pasa) : this.vistaDe(q); if (!v) return false; this.fuera = true; this.cam.camina(v.p, v.m, v.h, () => { this.actualizaSitio(true); }); this.ui.refresca(); return true; }
   muestra(id) {
-    const q = this.J.items[this.pz.it[id]]; this.ui.ficha(null); const ir = () => { const a = ANTES[id] || []; for (const n of a) this.pz.abre(n); if (id === 'luces_servicio') this.cambiaLuz('servicio', 1); if (this.acercate(q)) { this.pz.marca(q); this.elegido = q; clearTimeout(this.tm); this.tm = setTimeout(() => { if (this.elegido === q) { this.pz.marca(null); this.elegido = null; } }, 5200); } }; if (this.aPie) ir(); else this.destello(() => { this.cam.modo = 'pie'; this.aspecto(); ir(); });
+    const q = this.J.items[this.pz.it[id]]; this.ui.ficha(null); const ir = () => { const a = ANTES[id] || []; for (const n of a) this.pz.abre(n); for (const g of LAMPARA[id] || []) this.cambiaLuz(g, 1); if (this.acercate(q)) { this.pz.marca(q); this.elegido = q; clearTimeout(this.tm); this.tm = setTimeout(() => { if (this.elegido === q) { this.pz.marca(null); this.elegido = null; } }, 5200); } }; if (this.aPie) ir(); else this.destello(() => { this.cam.modo = 'pie'; this.aspecto(); ir(); });
   }
-  actualizaSitio(ya) { const c = this.cuarto = cuartoEn(this.cam.pos.x, this.cam.pos.z); if (!this.fuera) return; const i = ESPACIOS.findIndex(e => e.id === (c === 'pasillo' ? 'ropas' : c)); if (i >= 0 && i !== this.esp) { this.esp = i; this.vis = 0; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } else if (ya) this.ui.refresca(); }
+  actualizaSitio(ya) { const c = this.cuarto = cuartoEn(this.cam.pos.x, this.cam.pos.z); if (!this.fuera) return; const i = ESPACIOS.findIndex(e => e.id === c); if (i >= 0 && i !== this.esp) { this.esp = i; this.vis = 0; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } else if (ya) this.ui.refresca(); }
 
   // ------------------------------------------------------------- luces y hora
+  get deNoche() { return this.luz.sol().el < 1; }
   gruposAqui() { return LUZ_DE[ESPACIOS[this.esp].id]; }
-  prendida(g) { return g === 'tv' ? !!this.luz.e.tv : this.luz.e.lam[g] > 0; }
-  hayLuz() { return this.modo === 'maqueta' ? this.luz.e.lam.sala > 0 : this.modo === 'luz' ? this.lux.lamp : this.gruposAqui().some(([g]) => g !== 'tv' && this.prendida(g)); }
-  cambiaLuz(g, v = !this.prendida(g)) { if (g === 'tv') this.luz.e.tv = v ? 1 : 0; else this.manual[g] = v ? 1 : 0; this.pideLuz(); this.ui.refresca(); this.ui.pinta(); }
-  lucesAqui() { if (this.modo === 'luz') { this.lux.lamp = !this.lux.lamp; this.pideLuz(); this.ui.refresca(); return; } const v = !this.hayLuz(), G = this.modo === 'maqueta' ? this.J.grupos_luz.filter(g => g !== 'corredor') : this.gruposAqui().filter(([g]) => g !== 'tv').map(q => q[0]); for (const g of G) this.manual[g] = v ? 1 : 0; this.pideLuz(); this.ui.refresca(); this.ui.pinta(); }
+  corte(g) { const b = CIRCUITO[g]; return !!b && (!this.pz.abierta('brk_' + b) || !this.pz.abierta('brk_principal')); }
+  nivel_(g) { return this.manual[g] ?? (this.deNoche ? ESCENAS.noche[1] : DIA)[g] ?? 0; }
+  prendida(g) { return this.nivel_(g) > .01; }
+  hayLuz() { return this.modo === 'luz' ? this.lux.lamp : this.J.grupos_luz.some(g => g !== 'corredor' && !LUCES[g].tele && this.prendida(g) && !(DIA[g] && !this.deNoche)); }
+  cambiaLuz(g, v = !this.prendida(g)) { this.manual[g] = v === true ? Math.max(.6, ESCENAS.noche[1][g] || 1) : +v; this.escena = null; this.pideLuz(); this.ui.refresca(); this.ui.pinta(); }
+  regula(g, v) { this.manual[g] = v; this.escena = null; this.pideLuz(); }
+  // el interruptor general: apaga todo o prende las luces de la noche
+  lucesTodas(v = !this.hayLuz()) { if (this.modo === 'luz') { this.lux.lamp = v; this.pideLuz(); this.ui.refresca(); return; } this.ponEscena(v ? (this.deNoche ? 'noche' : 'todo') : 'apagado'); }
+  ponEscena(k) { this.escena = k; const E = ESCENAS[k][1]; for (const g of this.J.grupos_luz) if (!LUCES[g].tele) this.manual[g] = E[g] || 0; if (k === 'cine') this.verTv.sala = this.verTv.hab = 1; this.pideLuz(); this.ui.refresca(); this.ui.pinta(); }
+  colorTira(k) { for (const g in this.luz.e.color) this.luz.e.color[g] = k; if (!this.prendida('tv_sala') && !this.prendida('tv_hab')) this.manual.tv_sala = this.manual.tv_hab = 1; this.pideLuz(); }
+  // televisores
+  ponTele(k, v = !this.verTv[k]) { this.verTv[k] = v ? 1 : 0; this.pideLuz(); this.ui.refresca(); this.ui.pinta(); }
+  ponCanal(c) { for (const k of ['sala', 'hab', 'estudio']) { this.teles.canal(k, c); if (this.luz.pantalla[k]) this.luz.pantalla[k] = MEDIA[c]; } this.canalTv = c; this.pideLuz(); }
   // sin tocar nada, las luces se prenden solas al anochecer; «Luz natural» las apaga para que se vea solo la del sol
-  lamparas() { const e = this.luz.e, el = this.luz.sol().el, b = el < -1.5 ? NOCHE : DIA; for (const g of this.J.grupos_luz) e.lam[g] = this.modo === 'luz' && !this.lux.lamp ? 0 : this.modo === 'luz' ? 1 : this.manual[g] ?? b[g] ?? 0; }
+  lamparas() {
+    const e = this.luz.e; for (const g of this.J.grupos_luz) { const t = LUCES[g].tele; let v = t ? this.verTv[t] : this.nivel_(g); if (g === 'corredor') v = 1; else if (this.modo === 'luz') v = this.lux.lamp && !t ? 1 : 0; e.lam[g] = this.corte(g) ? 0 : v; }
+    for (const k in this.teles.P) this.teles.pon(k, this.verTv[k] && this.modo !== 'luz' && !(CINE[k] ? this.corte(CINE[k]) : !this.pz.abierta('brk_tomas_estudio') || !this.pz.abierta('brk_principal')));
+  }
   pideLuz() { this.porLuz = true; }
-  ponHora(h) { this.luz.e.hora = entre(h, 5, 21); this.pideLuz(); }
-  juega(v) { if (v === this.jugando) return; this.jugando = v; if (v && this.luz.e.hora > 20.8) this.luz.e.hora = 5; this.ui.jugando(v); }
+  ponHora(h) { this.luz.e.hora = entre(h, 5, 24); this.viajeH = null; this.pideLuz(); }
+  // Momentos del día, según la fecha
+  momento(k) { const [a, b] = this.luz.dias(); return { amanecer: a + .45, dia: (a + b) / 2 + .8, atardecer: b - .42, azul: b + .42, noche: Math.min(23, b + 2.1) }[k]; }
+  // Lleva el reloj hasta esa hora a la vista: el sol baja, el cielo cambia y las luces se prenden
+  vaHora(h, T) { this.juega(false); const a = this.luz.e.hora, d = Math.abs(h - a); if (this.cam.reducido || d < .05) { this.ponHora(h); return; } this.viajeH = { a, b: h, t: 0, T: T || entre(1.2 + d * .32, 1.6, 4.2) }; }
+  verAtardecer() { const b = this.luz.dias()[1]; if (this.esp !== 0 || this.vis !== 1) { if (ESPACIOS[this.esp].id !== 'balcon') this.visita('sala', 1); } this.juega(false); this.luz.e.hora = b - 1.25; this.viajeH = { a: b - 1.25, b: b + .85, t: 0, T: 26, lineal: true }; this.pideLuz(); }
+  juega(v) { if (v === this.jugando) return; this.jugando = v; if (v) this.viajeH = null; if (v && this.luz.e.hora > 23.8) this.luz.e.hora = 5; this.ui.jugando(v); }
   cambiaCielo(fin) { this.pideLuz(); this.ui.reloj(); if (fin) this.ui.pinta(); }
-  ponPaisaje(k) { if (!VISTAS[k]) return; this.ext.pon(k); this.mide(); guarda('paisaje', k); this.pideLuz(); if (this.modo === 'recorrido' && this.aPie && this.cuarto !== 'balcon' && this.ui.ult !== 'ajustes') this.visita('balcon', 1); }
-  dia24() { const e = this.luz.e, k = [e.dia, e.tiempo, e.lugar, e.rumbo, this.ext.vista].join(); if (k !== this.k24) { this.k24 = k; this.d24 = this.luz.dia24(); } return this.d24; }
-  haciaDonde(az) { return RUMBOS[Math.round(((az % 360) + 360) % 360 / 45) % 8][2]; }
-  horasDirecto() { const e = this.luz.e, q = [e.dia, e.tiempo, e.lugar, e.rumbo, this.ext.vista].join(); if (q !== this.kDir) { this.kDir = q; this.vDir = this.buscaDirecto(); } return this.vDir; }
-  buscaDirecto() { if (this.luz.e.tiempo === 'nublado') return null; const h0 = this.ext.horizonte; let a = null, b = null; for (let h = 5; h <= 20; h += .1) { const s = this.luz.sol(h); if (s.el < h0 + .5) continue; const w = pesosSol(this.J.AZ, this.J.EL, s.rel, s.el); let d = 0; for (const k of ['sala', 'comedor', 'habitacion']) for (let i = 0; i < 4; i++) d += w.p[i] * this.J.luz[k].directo[w.k[i]]; if (d > .012) { a ??= h; b = h; } } return a === null ? null : [Math.round(a * 4) / 4, Math.round(b * 4) / 4]; }
+  ponPaisaje(k) { if (!VISTAS[k]) return; this.ext.pon(k); this.mide(); guarda('paisaje', k); this.pideLuz(); this.ui.pinta(); }
+  ponPiso(p) { this.ext.altura(p); guarda('piso', p); this.pideLuz(); for (const s of this.motor.sondaS) s.sucia = true; this.quietoT = 0; this.ui.pinta(); if (this.modo === 'recorrido' && ESPACIOS[this.esp].id !== 'balcon') this.visita('balcon', 0); }
+  dia24() { const e = this.luz.e, k = [e.dia, e.tiempo, this.ext.vista].join(); if (k !== this.k24) { this.k24 = k; this.d24 = this.luz.dia24(); } return this.d24; }
+  haciaDonde(az) { return ['norte', 'nororiente', 'oriente', 'suroriente', 'sur', 'suroccidente', 'occidente', 'noroccidente'][Math.round(((az % 360) + 360) % 360 / 45) % 8]; }
+  horasDirecto() { const e = this.luz.e, q = [e.dia, e.tiempo, this.ext.vista].join(); if (q !== this.kDir) { this.kDir = q; this.vDir = this.buscaDirecto(); } return this.vDir; }
+  buscaDirecto() { if (this.luz.e.tiempo === 'nublado') return null; const h0 = this.ext.horizonte; let a = null, b = null; for (let h = 6; h <= 21; h += .1) { const s = this.luz.sol(h); if (s.el < h0 + .5) continue; const w = pesosSol(this.J.AZ, this.J.EL, s.rel, s.el); let d = 0; for (const k of ['sala', 'comedor', 'habitacion']) for (let i = 0; i < 4; i++) d += w.p[i] * this.J.luz[k].directo[w.k[i]]; if (d > .012) { a ??= h; b = h; } } return a === null ? null : [Math.round(a * 4) / 4, Math.round(b * 4) / 4]; }
 
   // ------------------------------------------------------------- maqueta y mapa de luz
   ponMaqueta(k, ya) {
-    this.mq.v = k; const o = this.cam.orb, V6 = { imagen: [1.65, 0, 4.43, 0, 90, 14.5, 47], planta: [1.85, 0, 4.725, 0, 90, 46, 13.2], so: [1.8, .3, 4.7, -40, 52, 17.5, 36], se: [1.8, .3, 4.7, 40, 52, 17.5, 36], ne: [1.8, .3, 4.7, 140, 52, 17.5, 36], no: [1.8, .3, 4.7, 220, 52, 17.5, 36] }[k], f = () => { this.cam.modo = 'orb'; o.t.set(V6[0], V6[1], V6[2]); o.az = V6[3]; o.el = V6[4]; o.d = V6[5]; o.f = V6[6]; o.r = k === 'imagen' || k === 'planta' ? .92 : 1.3; };
+    this.mq.v = k; const o = this.cam.orb, V6 = { arriba: [3.55, 0, 7.7, 0, 90, 24, 46], planta: [3.55, 0, 7.75, 0, 90, 74, 14.2], so: [3.5, .3, 7.7, -40, 50, 29, 38], se: [3.5, .3, 7.7, 40, 50, 29, 38], ne: [3.5, .3, 7.7, 140, 50, 29, 38], no: [3.5, .3, 7.7, 220, 50, 29, 38] }[k], f = () => { this.cam.modo = 'orb'; o.t.set(V6[0], V6[1], V6[2]); o.az = V6[3]; o.el = V6[4]; o.d = V6[5]; o.f = V6[6]; o.r = k === 'arriba' || k === 'planta' ? .92 : 1.3; };
     if (ya) { f(); this.cam.viaje = null; } else this.cam.vuela(() => { const az = o.az; f(); o.az = az + ((((o.az - az) % 360) + 540) % 360 - 180); }, null, 1.1); for (const b of document.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === k));
   }
   aplicaCorte() { U.uCorte.value = this.mq.corte < 2.6 ? this.mq.corte : 99; this.motor.n = 0; this.quietoT = 0; }
   aplicaTecho() { this.aspecto(); }
-  camaraLux() { const o = this.cam.orb; this.cam.modo = 'orb'; o.t.set(1.85, 0, 4.725); o.az = 0; o.el = 90; o.d = 30; o.f = 21; o.r = .92; this.cam.viaje = null; }
+  camaraLux() { const o = this.cam.orb; this.cam.modo = 'orb'; o.t.set(3.55, 0, 7.75); o.az = 0; o.el = 90; o.d = 50; o.f = 21; o.r = .92; this.cam.viaje = null; }
   aplicaLux(camara) { if (camara) { if (this.lux.arriba) this.destello(() => { this.camaraLux(); this.aspecto(); }); else this.destello(() => { const v = ESPACIOS[this.esp].vistas[this.vis]; this.cam.modo = 'pie'; this.cam.pos.set(...v.p); this.cam.mira(...v.m); this.cam.hf = v.h; this.cam.zoom = 1; this.aspecto(); }); } else this.aspecto(); }
   rotula() {
     let L = []; if (this.modo === 'maqueta' && this.mq.nombres) L = CENTROS.map(([t, s, x, z]) => ({ t, s, p: [x, .05, z], c: 'c' })); else if (this.modo === 'luz' && !this.aPie) L = CENTROS.map(([t, , x, z]) => { const v = this.luz.tabla ? this.luz.tabla[LUZ_EN[t]].total * 1000 : 0; return { t, s: `${v >= 1000 ? (Math.round(v / 100) * 100).toLocaleString('es-CO') : v >= 100 ? Math.round(v / 10) * 10 : Math.round(v)} lux`, p: [x, .05, z], c: 'c' }; }); else if (this.modo === 'instalaciones') L = (PASOS[this.sis][this.paso].e || []).map(([t, p]) => ({ t, p }));
@@ -146,18 +172,21 @@ class App {
   // ------------------------------------------------------------- ajustes
   ponPuntos(v) { this.puntos = v; guarda('puntos', v ? 1 : 0); this.verPuntos(); }
   ponCalidad(k) { guarda('calidad', k); if (k !== this.calidad) location.reload(); }
-  reinicia() { this.pz.inicio(); this.manual = {}; Object.assign(this.luz.e, { dia: 172, hora: 15.5, tiempo: 'despejado', lugar: 0, rumbo: 270, tv: 0 }); this.juega(false); this.mq.corte = 2.65; this.mq.techo = false; this.aspecto(); this.ui.reloj(); this.ui.refresca(); this.ui.pinta(); }
+  reinicia() { this.pz.inicio(); this.manual = {}; this.escena = null; this.verTv = { sala: 1, hab: 1, estudio: 0, pc: 1 }; Object.assign(this.luz.e, { dia: 80, hora: 18.4, tiempo: 'despejado' }); this.colorTira('calido'); this.manual = {}; this.ponCanal('playa'); this.juega(false); this.mq.corte = 2.65; this.mq.techo = false; this.aspecto(); this.ui.reloj(); this.ui.refresca(); this.ui.pinta(); }
 
   // ------------------------------------------------------------- puntero y teclado
+  // lámparas, interruptores y pantallas: qué prenden y si están prendidos
+  luzDe(id) { const k = TELE[id]; if (k) return { on: !!this.verTv[k], k }; const G = LAMPARA[id] || this.tomas[id]; return G?.length ? { on: G.some(g => this.prendida(g)), G } : null; }
+  toca(id) { const l = this.luzDe(id); if (l.k) { this.ponTele(l.k, !l.on); return; } for (const g of l.G) this.manual[g] = l.on ? 0 : Math.max(.6, ESCENAS.noche[1][g] || 1); this.escena = null; this.pideLuz(); this.ui.refresca(); this.ui.pinta(); }
   clic(x, y) {
     this.ui.pista(null); const r = this.rayoEn(x, y); if (!r) { this.ui.ficha(null); this.pz.marca(null); return; }
-    if (!this.aPie) { if (this.modo === 'instalaciones') return; const c = cuartoEn(r.x.x, r.x.z); this.visita(c === 'pasillo' ? 'ropas' : c, 0); return; }
-    if (r.nodo) { this.ui.ficha(null); this.pz.cambia(r.nodo.id); return; } const it = r.item, l = it && LAMPARA[it.id]; if (l) { this.cambiaLuz(l); return; } if (r.x.y < .05 && this.modo !== 'instalaciones') { this.caminaA(r.x.x, r.x.z); return; }
+    if (!this.aPie) { if (this.modo === 'instalaciones') return; this.visita(cuartoEn(r.x.x, r.x.z), 0); return; }
+    if (r.nodo) { this.ui.ficha(null); this.pz.cambia(r.nodo.id); return; } const it = r.item, l = it && this.luzDe(it.id); if (l) { this.toca(it.id); return; } if (r.x.y < .05 && this.modo !== 'instalaciones') { this.caminaA(r.x.x, r.x.z); return; }
     if (!it) { this.ui.ficha(null); this.pz.marca(null); this.elegido = null; return; } const f = PARTES[it.id], P = f && this.J.nodos.filter(n => Array.isArray(f) ? f.includes(n.id) : n.id.startsWith(f)).map(n => n.id), ab = P?.some(i => this.pz.abierta(i)); this.elegido = it; this.pz.marca(it); this.ui.ficha(it, P?.length ? [ab ? 'Cerrar' : 'Abrir', () => { const S = new Set(P); this.pz.todo(!ab, n => S.has(n.id)); this.ui.ficha(null); this.pz.marca(null); this.elegido = null; }] : null);
   }
   sobre(x, y) {
-    const r = this.rayoEn(x, y), n = r?.nodo, it = r?.item, l = it && LAMPARA[it.id]; let q = null, t = null; if (r && !this.aPie) { if (this.modo !== 'instalaciones') { const c = cuartoEn(r.x.x, r.x.z), e = ESPACIOS.find(e => e.id === (c === 'pasillo' ? 'ropas' : c)); t = [e.nombre, 'clic para entrar']; } }
-    else if (n) { q = n; t = [n.nombre, this.pz.abierta(n.id) ? 'clic para cerrar' : 'clic para abrir']; } else if (l) { q = it; t = [it.nombre, this.prendida(l) ? 'clic para apagar' : 'clic para prender']; } else if (r && r.x.y < .05 && this.aPie) t = null; else if (it) t = [it.nombre];
+    const r = this.rayoEn(x, y), n = r?.nodo, it = r?.item, l = it && this.luzDe(it.id); let q = null, t = null; if (r && !this.aPie) { if (this.modo !== 'instalaciones') { const c = cuartoEn(r.x.x, r.x.z), e = ESPACIOS.find(e => e.id === c); if (e) t = [e.nombre, 'clic para entrar']; } }
+    else if (n) { q = n; t = [n.nombre, n.id.startsWith('brk_') ? (this.pz.abierta(n.id) ? 'clic para bajarlo' : 'clic para subirlo') : this.pz.abierta(n.id) ? 'clic para cerrar' : 'clic para abrir']; } else if (l) { q = it; t = [it.nombre, l.on ? 'clic para apagar' : 'clic para prender']; } else if (r && r.x.y < .05 && this.aPie) t = null; else if (it) t = [it.nombre];
     this.ui.globo(t, x, y); this.lienzo.classList.toggle('toca', !!(q || (r && ((r.x.y < .05 && this.aPie) || it || !this.aPie)))); if (!this.elegido && this.modo !== 'instalaciones') this.pz.marca(q);
   }
   oye() {
@@ -177,7 +206,7 @@ class App {
   }
 
   // ------------------------------------------------------------- cada cuadro
-  aplicaLuz() { this.porLuz = false; this.lamparas(); this.luz.aplica(); { const r = this.luz.r, m = this.modo === 'maqueta', x = !m ? 0 : this.mq.techo ? this.luz.Ein * .5 : 0; U.uMin.value.set(...[0, 1, 2].map(c => this.modo === 'instalaciones' ? Math.max(.02, luma(r.difusa) * 1.45 + luma(r.sol) * .08) : m && !this.mq.techo ? r.difusa[c] * .30 + luma(r.sol) * .05 : x)); } this.ui.reloj(); if (this.modo === 'luz' && !this.aPie) this.rotula(); const el = this.luz.r.el < -1.5; if (el !== this.eraNoche) { this.eraNoche = el; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } }
+  aplicaLuz(rapido, soloLuces) { this.porLuz = false; this.lamparas(); this.luz.aplica(rapido, soloLuces); { const r = this.luz.r, m = this.modo === 'maqueta', x = !m ? 0 : this.mq.techo ? this.luz.Ein * .5 : 0; U.uMin.value.set(...[0, 1, 2].map(c => this.modo === 'instalaciones' ? Math.max(.02, luma(r.difusa) * 1.45 + luma(r.sol) * .08) : m && !this.mq.techo ? r.difusa[c] * .30 + luma(r.sol) * .05 : x)); } this.ui.reloj(); if (this.modo === 'luz' && !this.aPie) this.rotula(); const el = this.deNoche; if (el !== this.eraNoche) { this.eraNoche = el; this.ui.refresca(); if (this.modo === 'recorrido') this.ui.pinta(); } }
   // Resolución en movimiento: la más alta que siga el ritmo de la pantalla (60 cuadros por segundo). En reposo siempre vuelve a completa.
   lleva(real) {
     const q = this.ritmo, fin = NIVELES.length - 1; if (real > .4 || ++q.n <= 0) { q.m = 0; return; } q.m = q.m ? q.m * .88 + real * .12 : real; const T = entre(q.base, .0167, .034), lento = q.m > T * 1.17;
@@ -194,21 +223,23 @@ class App {
   nitidez(e) { const M = this.motor; M.escala(e); this.pz.uP.uTam.value = 26 * M.dpr * M.esc; if (this.ext.uPx) this.ext.uPx.value = M.h * .9; }
   bucle = t => {
     requestAnimationFrame(this.bucle); if (document.hidden || this.motor.perdido) return; const real = this.t0 ? (t - this.t0) / 1000 : .016, dt = entre(real, .001, .1); this.t0 = t; this.cuadro++; let mov = false;
-    if (this.jugando) { const e = this.luz.e; e.hora += dt * .55; if (e.hora >= 21) { e.hora = 21; this.juega(false); } this.porLuz = true; }
-    if (this.cam.paso(dt)) mov = true; this.motor.desp = this.cam.desp; if (this.pz.paso(dt)) mov = true; if (this.quietoT === 0) mov = true; const luzYa = this.porLuz && this.cuadro - (this.cuadroLuz || 0) > 1; if (luzYa) { this.cuadroLuz = this.cuadro; this.aplicaLuz(); } if (this.porLuz || luzYa) mov = true;   // el cielo y la luz se recalculan a lo sumo en uno de cada dos cuadros
+    if (this.jugando) { const e = this.luz.e; e.hora += dt * .55; if (e.hora >= 24) { e.hora = 24; this.juega(false); } this.porLuz = true; }
+    if (this.viajeH) { const q = this.viajeH; q.t += dt; const t = Math.min(1, q.t / q.T), s = q.lineal ? t : t * t * (3 - 2 * t); this.luz.e.hora = q.a + (q.b - q.a) * s; if (t >= 1) this.viajeH = null; this.porLuz = true; }
+    if (this.cam.paso(dt)) mov = true; this.motor.desp = this.cam.desp; if (this.pz.paso(dt)) mov = true; if (this.quietoT === 0) mov = true; const luzYa = this.porLuz && this.cuadro - (this.cuadroLuz || 0) > 1; const corre = this.jugando || !!this.viajeH; if (luzYa) { this.cuadroLuz = this.cuadro; this.aplicaLuz(corre); this.finLuz = corre; } else if (this.finLuz && !corre) { this.finLuz = false; this.porLuz = true; } if (this.luz.atenua(dt)) { this.aplicaLuz(true, true); this.finAt = true; mov = true; } else if (this.finAt) { this.finAt = false; this.aplicaLuz(false, true); mov = true; } if (this.porLuz || luzYa) mov = true;   // el cielo y la luz se recalculan a lo sumo en uno de cada dos cuadros
     if (this.aPie && (mov || !this.cuarto)) this.actualizaSitio(); const pl = this.motor.pFin.uniforms.uPlano.value > .5, ab = !this.aPie || this.modo === 'instalaciones', u = this.motor.pFin.uniforms;
     if (!pl && this.luz.adapta(dt, this.cuarto || 'sala', ab, this.ya)) this.motor.n = 0; this.ya = false;   // el ojo que se acostumbra a la luz no cuenta como movimiento
     const g = pl ? 1 : 1.9 / this.luz.expo; if (Math.abs(this.pz.gan.value / g - 1) > .02) this.pz.gan.value = g; u.uVin.value = ab ? 0 : .22; if (!this.ext.fuera) { const e = pl ? .96 : 9 / this.luz.expo, q = u.uGan.value; this.ext.uEst.value.set(pl ? e : e / q.x, pl ? e : e / q.y, pl ? e : e / q.z); }
     if (this.modo === 'instalaciones' && this.flujo) { this.inst.u.uT.value += dt; mov = true; }
+    this.ext.paso(dt); if (this.ext.pintaCielo()) this.cieloNuevo = true; const tele = this.teles.paso(dt, this.motor.ambiente || .1);
     this.quietoT += dt; if (mov) this.quietoT = Math.min(this.quietoT, .001);
     const quieto = !mov && this.quietoT > .18; if (!quieto && !mov) mov = true; if (mov) this.lleva(real); else this.ritmo.n = -2; this.nitidez(quieto ? 1 : NIVELES[this.nivel]);
-    const act = !this.aPie ? 0 : Math.max(0, this.J.sondas.indexOf({ cocina: 'cocina', habitacion: 'hab', bano: 'bano', balcon: 'balcon' }[this.cuarto] || 'sala')); if (this.trasCorte) while (this.motor.atiendeSondas(act)); else if (!luzYa) this.motor.atiendeSondas(act, quieto ? 2 : 1);
-    const nuevo = this.motor.dibuja(this.cam.cam, this.cam.lejos, quieto); if (nuevo && !ab && !pl && (this.cuadro % 8 === 0 || this.motor.n === 2)) this.motor.mide(v => { this.luz.medido = v; });
+    const act = !this.aPie ? 0 : Math.max(0, this.J.sondas.indexOf(SONDA_DE[this.cuarto] || 'sala')); if (this.trasCorte) while (this.motor.atiendeSondas(act)); else if (!luzYa) this.motor.atiendeSondas(act, quieto ? 2 : 1);
+    const vivo = !pl && (this.mascotas?.vivo || ((this.ext.vivo && this.motor.afuera !== false) || tele) && this.cuadro % this.cada === 0), nuevo = this.motor.dibuja(this.cam.cam, this.cam.lejos, quieto, vivo, this.cieloNuevo); this.cieloNuevo = false; if (nuevo && !ab && !pl && (this.cuadro % 8 === 0 || this.motor.n === 2)) this.motor.mide(v => { this.luz.medido = v; });
     if (!nuevo && this.sinDibujar && real < .06) this.ritmo.base += (real - this.ritmo.base) * .1; this.sinDibujar = !nuevo;   // sin nada que dibujar, el intervalo es el de la pantalla
     if (this.trasCorte && !--this.trasCorte) $('corte').style.opacity = 0; if (this.ui.rot.length) this.ui.ubica(p => this.proyecta(p)); if (this.aPie) this.ui.miniatura(this.cam.pos.x, this.cam.pos.z, this.cam.yaw, Math.min(100, this.cam.hf * this.cam.zoom));
     if (this.porSobre) { const q = this.porSobre; this.porSobre = null; this.sobre(...q); } if (this.porRefrescar) { this.porRefrescar = false; this.ui.refresca(); }
   };
-  estado() { const e = this.luz.e; return { modo: this.modo, esp: this.esp, vis: this.vis, sis: this.sis, paso: this.paso, e: { dia: e.dia, hora: e.hora, tiempo: e.tiempo, lugar: e.lugar, rumbo: e.rumbo }, paisaje: this.ext.vista, manual: this.manual }; }
+  estado() { const e = this.luz.e; return { modo: this.modo, esp: this.esp, vis: this.vis, sis: this.sis, paso: this.paso, e: { dia: e.dia, hora: e.hora, tiempo: e.tiempo }, paisaje: this.ext.vista, piso: this.ext.piso, manual: this.manual, tv: this.verTv, color: this.luz.e.color, canal: this.canalTv }; }
 }
 
 // ------------------------------------------------------------- arranque
@@ -219,9 +250,9 @@ async function arranca(previo = {}) {
     if (!document.createElement('canvas').getContext('webgl2') || typeof DecompressionStream === 'undefined') throw new Error('sin-webgl');
     const cal = eligeCalidad(), cg = new Cargador(f => { const p = Math.round(f * 100); relleno.style.width = Math.max(3, p) + '%'; barra.setAttribute('aria-valuenow', p); avisa.textContent = p < 100 ? `Cargando el apartamento… ${p} %` : 'Calculando la luz…'; }), pesos = await cg.json('datos/pesos.json'); if (CALIDADES[cal].ligero) for (const k in pesos) if (/_n\.jpg$/.test(k)) delete pesos[k]; cg.pesos(pesos); cg.pide(Object.keys(pesos));
     const J = await cg.json('datos/apartamento.json'), G = await geometrias(J), app = window.apartamento = new App(J, G, cal, $('lienzo')); await Promise.all([app.motor.cargaLuz(cg), app.motor.cargaTexturas(cg)]); avisa.textContent = 'Calculando la luz…'; await new Promise(r => setTimeout(r, 30));
-    if (previo.e) Object.assign(app.luz.e, previo.e); if (previo.manual) app.manual = previo.manual; app.puntos = lee('puntos') !== '0'; app.ui = new Interfaz(app); const pv = previo.paisaje || lee('paisaje'); app.ext.pon(VISTAS[pv] ? pv : 'ciudad'); $('abajo').hidden = false; app.modo = 'x'; app.mide(); app.luz.aplica();
+    if (previo.e) Object.assign(app.luz.e, previo.e); if (previo.manual) app.manual = previo.manual; if (previo.tv) app.verTv = previo.tv; if (previo.color) app.luz.e.color = previo.color; app.canalTv = 'playa'; if (previo.canal) app.ponCanal2 = previo.canal; app.puntos = lee('puntos') !== '0'; app.ui = new Interfaz(app); const pv = previo.paisaje || lee('paisaje'); { const p = +(previo.piso || lee('piso')); if (PISOS.includes(p)) app.ext.piso = p; } app.ext.pon(VISTAS[pv] ? pv : 'miami'); app.ponCanal(app.ponCanal2 || 'playa'); $('abajo').hidden = false; app.modo = 'x'; app.mide(); app.luz.aplica();
     if (previo.modo && !location.hash) { app.esp = previo.esp | 0; app.vis = previo.vis | 0; app.sis = previo.sis || 'desague'; app.paso = previo.paso | 0; app.ponModo(previo.modo, { ya: true }); } else if (!app.vaA(location.hash, true)) { app.modo = 'x'; app.ponModo('recorrido', { ya: true }); }
-    { const act = Math.max(0, J.sondas.indexOf({ cocina: 'cocina', habitacion: 'hab', bano: 'bano', balcon: 'balcon' }[ESPACIOS[app.esp].id] || 'sala')); app.cam.paso(.016); app.aplicaLuz(); await app.motor.prepara(app.cam.cam, app.cam.lejos); while (app.motor.atiendeSondas(act)) await new Promise(r => setTimeout(r)); app.calibra(); }
+    { const act = Math.max(0, J.sondas.indexOf(SONDA_DE[ESPACIOS[app.esp].id] || 'sala')); app.lamparas(); Object.assign(app.luz.ve, app.luz.e.lam); app.cam.paso(.016); app.aplicaLuz(); app.ext.pintaCielo(true); await app.motor.prepara(app.cam.cam, app.cam.lejos); while (app.motor.atiendeSondas(act)) await new Promise(r => setTimeout(r)); app.calibra(); }
     app.trasCorte = 2; app.oye(); app.ui.reloj(); app.bucle(performance.now()); app.listo = true; setTimeout(() => { $('carga').classList.add('fuera'); setTimeout(() => $('carga').hidden = true, 800); if (app.modo === 'recorrido') app.ui.pista(tacto ? 'Arrastra para mirar. Toca puertas y cajones para abrirlos, y el piso para caminar.' : 'Arrastra para mirar. Haz clic en puertas y cajones para abrirlos, y en el piso para caminar.', 9000); }, 60);
     window.claude?.hot?.snapshot?.(() => app.estado());
   } catch (e) {

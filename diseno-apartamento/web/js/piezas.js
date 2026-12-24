@@ -1,10 +1,11 @@
 // Partes móviles (puertas, cajones, gavetas): animación, reglas para que no se estorben, selección con el puntero y resaltado.
 import * as THREE from 'three';
 import { U, GLSL_NODO } from './sombreado.js';
+import { posa } from './motor.js';
 
-const V3 = THREE.Vector3, PASA = new Set(['lux', 'vidrio_baranda']), TIRADOR = new Set(['acero', 'acero_osc', 'acero_mate', 'negro', 'hierro']);
+const V3 = THREE.Vector3, PASA = new Set(['lux', 'vidrio_baranda', 'velo']), TIRADOR = new Set(['acero', 'acero_osc', 'acero_mate', 'laton', 'negro', 'hierro']);
 // reflejos que cambian cuando se mueve algo: los de su cuarto, y los de los dos lados si es una puerta entre espacios
-const SONDA = { cocina: 'cocina', habitacion: 'hab', bano: 'bano', balcon: 'balcon' }, REFLEJA = { puerta_balcon: ['sala', 'balcon'], vent_com_n: ['sala', 'balcon'], vent_com_s: ['sala', 'balcon'], puerta_hab: ['sala', 'hab'], puerta_bano: ['sala', 'bano'] };
+const SONDA = { sala: 'sala', comedor: 'sala', cocina: 'cocina', estudio: 'estudio', entrada: 'entrada', pasillo: 'lav', habitacion: 'hab', bano: 'bano', balcon: 'balcon' }, REFLEJA = { puerta_balcon: ['sala', 'balcon'], vent_com_n: ['sala', 'balcon'], vent_com_s: ['sala', 'balcon'], puerta_hab: ['pasillo', 'hab'], puerta_bano: ['hab', 'bano'], puerta_lav: ['pasillo', 'lav'], puerta_social: ['pasillo', 'social'], puerta_estudio: ['estudio'], sanitario_social: ['social'] };
 export class Piezas {
   constructor(J, motor) {
     this.J = J; this.motor = motor; const n = this.n = J.nodos.length; this.ix = Object.fromEntries(J.nodos.map((q, i) => [q.id, i])); this.it = Object.fromEntries(J.items.map((q, i) => [q.id, i]));
@@ -13,8 +14,8 @@ export class Piezas {
     this.P = J.piezas.map(([g, i, n, k, it, cfg, ...b]) => { const p = { g: J.grupos[g], i0: i * 3, n: n * 3, k, it, cfg, lo: b.slice(0, 3), hi: b.slice(3, 6) }; if (k) J.nodos[k - 1].piezas.push(p); return p; });
     this.pone(true); this.creaMarca(); this.creaPuntos(); this.alCambiar = null;
   }
-  matriz(i, t, m) { const q = this.J.nodos[i]; if (q.tipo === 'desliza') return m.makeTranslation(q.dist[0] * t, q.dist[1] * t, q.dist[2] * t); const p = new V3(...q.piv); m.makeRotationAxis(new V3(...q.eje), q.ang * t * Math.PI / 180); const r = p.clone().applyMatrix4(m); return m.setPosition(p.x - r.x, p.y - r.y, p.z - r.z); }
-  pone(todo) { const D = this.motor.nodoD; for (let i = 0; i < this.n; i++) { if (!todo && this.fase[i] >= 1 && !this._u?.has(i)) continue; const m = this.matriz(i, this.t[i], this.M[i + 1]); m.toArray(D, (i + 1) * 16); this.inv[i + 1].copy(m).invert(); } this.motor.nodoT.needsUpdate = true; this.motor.sucio.sombra = true; this.motor.n = 0; }
+  matriz(i, t, m) { return posa(this.J.nodos[i], t, m); }
+  pone(todo) { const D = this.motor.nodoD; for (let i = 0; i < this.n; i++) { if (!todo && this.fase[i] >= 1 && !this._u?.has(i)) continue; const m = this.matriz(i, this.t[i], this.M[i + 1]); m.toArray(D, (i + 1) * 16); this.inv[i + 1].copy(m).invert(); } this.motor.apertura.set(this.t); this.motor.nodoT.needsUpdate = true; this.motor.sucio.sombra = true; this.motor.n = 0; }
   abierta(id) { return this.meta[this.ix[id]] > .5; }
   mueve(id, v, espera = 0) {
     const i = this.ix[id]; if (i === undefined || (this.meta[i] === v && !this.cola.some(c => c.i === i))) return; this.cola = this.cola.filter(c => c.i !== i); this.meta[i] = v; const ya = () => { this.a[i] = this.t[i]; this.fase[i] = 0; }; if (espera > 0) this.cola.push({ i, s: espera, ya }); else ya(); this.alCambiar?.(id, v);

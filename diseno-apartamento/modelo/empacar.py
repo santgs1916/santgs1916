@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import pickle
+import subprocess
 import sys
 import zlib
 from concurrent.futures import ProcessPoolExecutor
@@ -17,16 +18,24 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(AQUI, '..', 'web')
 TMP = os.environ.get('LUZ_TMP', '/tmp/luz_apto')
 
-SONDAS = ['sala', 'cocina', 'hab', 'bano', 'balcon']
-SONDA = {'sala': 0, 'cocina': 1, 'hab': 2, 'closet': 2, 'bano': 3, 'balcon': 4, 'ext': 4, 'muros': 0, 'lav': 0, 'abrigos': 0, 'corredor': 0}
+# dónde se toman los reflejos de cada espacio: punto y caja del cuarto
+SONDAS = {
+    'sala': ((2.9, 1.45, 3.75), (0, 0, 0), (6.3, 2.9, 7.8)), 'cocina': ((7.4, 1.5, 1.32), (0, 0, 0), (10.4, 2.6, 4.6)),
+    'estudio': ((7.85, 1.5, 5.05), (6.4, 0, 4.6), (8.55, 2.6, 7.8)), 'entrada': ((9.45, 1.5, 5.3), (8.67, 0, 0), (10.4, 2.6, 7.11)),
+    'pasillo': ((5.06, 1.45, 8.9), (4.472, 0, 7.8), (5.65, 2.6, 10.28)), 'hab': ((2.35, 1.45, 9.9), (-2.0, 0, 8.0), (3.7, 2.9, 12.5)),
+    'bano': ((1.0, 1.45, 13.9), (-2.0, 0, 12.62), (3.6, 2.6, 15.5)), 'social': ((5.2, 1.5, 11.1), (4.472, 0, 10.4), (6.2, 2.6, 12.5)),
+    'lav': ((6.3, 1.45, 9.2), (5.75, 0, 8.0), (7.6, 2.6, 10.28)), 'balcon': ((-1.7, 1.5, 3.6), None, None),
+}
+_n = list(SONDAS)
+SONDA = {**{k: i for i, k in enumerate(_n)}, 'closet': _n.index('hab'), 'abrigos': _n.index('entrada'), 'corredor': _n.index('entrada'), 'ext': _n.index('balcon'), 'muros': 0}
 
 # zonas donde se miden los lux (x0, x1, z0, z1), sin contar lo que ocupan los muebles altos
 MEDIR = {
-    'sala': [(0.05, 3.60, 2.65, 5.0)], 'comedor': [(0.50, 3.60, 0.05, 2.60)], 'cocina': [(3.75, 5.55, 0.68, 2.55)],
-    'estudio': [(3.80, 5.0, 3.15, 4.15)], 'entrada': [(5.0, 6.15, 3.15, 4.15)], 'pasillo': [(2.70, 3.70, 5.0, 6.40)],
-    'ropas': [(3.90, 4.20, 5.10, 5.95)], 'habitacion': [(-1.40, 1.75, 6.05, 9.0)], 'bano': [(2.75, 3.55, 6.70, 9.0)],
-    'balcon': [(-2.5, -0.3, 0.2, 5.5)],
+    'sala': [(.3, 5.6, 4.0, 7.2)], 'comedor': [(.3, 5.4, .6, 3.4)], 'cocina': [(6.0, 9.7, .7, 3.4)], 'estudio': [(6.5, 8.5, 4.7, 7.4)],
+    'entrada': [(8.75, 10.3, 3.8, 7.0)], 'pasillo': [(4.55, 5.55, 7.9, 10.2)], 'habitacion': [(-1.7, 3.6, 8.6, 12.0)], 'bano': [(-1.8, 3.4, 12.8, 15.0)],
+    'social': [(4.6, 6.0, 10.5, 12.4)], 'ropas': [(5.85, 6.85, 8.2, 10.0)], 'balcon': [(-2.6, -.4, .3, 7.4)],
 }
+CLARO = lambda m: m.startswith('vidrio') or m == 'velo'      # deja ver lo que hay detrás
 
 
 # ------------------------------------------------------------------ binario
@@ -77,13 +86,15 @@ def geometria(S, sal, tam):
     its = list(S.items)
     grupos = {}
     for i, p in enumerate(S.piezas):
-        clave = (p['mat'], SONDA[p['hab']], p['zona'] if p['zona'] in ('cielo', 'corredor', 'lux', 'losa') else '')
+        if p['zona'] == 'solo_luz':
+            continue
+        clave = (p['mat'], SONDA[p['hab']], p['zona'] if p['zona'] in ('cielo', 'corredor', 'lux', 'losa', 'piso', 'muros') else '')
         grupos.setdefault(clave, []).append(i)
     B = Bin()
     P = np.concatenate([o['v'] for o in sal])
     lo, hi = P.min(0) - .001, P.max(0) + .001
     esc = 65535 / (hi - lo)
-    G, Z = [], []
+    G, Z, orden = [], [], []
     for clave in sorted(grupos):
         mat, so, zo = clave
         ps = sorted(grupos[clave], key=lambda i: (ids.index(S.piezas[i]['nodo']) if S.piezas[i]['nodo'] else -1, S.piezas[i]['item'] or '', i))
@@ -97,6 +108,7 @@ def geometria(S, sal, tam):
             f.append(o['f'] + nv)
             a, b = o['v'].min(0), o['v'].max(0)
             Z.append([len(G), ni, len(o['f']), k, its.index(p['item']) + 1 if p['item'] else 0, p['cfg'], *np.round(a, 3).tolist(), *np.round(b, 3).tolist()])
+            orden.append(i)
             nv += len(o['v'])
             ni += len(o['f'])
         v, n, uv, lm, c, nd, f = (np.concatenate(x) for x in (v, n, uv, lm, c, nd, f))
@@ -111,13 +123,13 @@ def geometria(S, sal, tam):
             r = max((uv - u0).max(), 1e-3)
             g['u'] = B.enteros(np.round((uv - u0) / r * 65535), 3)
             g['ur'] = [float(np.round(u0[0], 5)), float(np.round(u0[1], 5)), float(np.round(r, 6))]
-        g['l'] = B.enteros(np.round(np.clip(lm, 0, tam - .04) * 32), 3)
+        g['l'] = B.enteros(np.minimum(np.round(np.clip(lm, 0, tam) / tam * 65536), 65535), 3)
         g['c'] = B.enteros(c, 2) if len(np.unique(c, axis=0)) > 1 else c[0].tolist()
         if nd.any():
             g['k'] = B.enteros(nd, 1)
         g['f'] = B.enteros(f.ravel(), 3)
         G.append(g)
-    return B, G, Z, lo, hi, ids, its
+    return B, G, Z, lo, hi, ids, its, orden
 
 
 # ------------------------------------------------------------------ láminas de luz
@@ -133,7 +145,16 @@ def tabla(a, p, c):
     return np.clip(np.round(a + p * (u + v)), 1, c).astype(int).ravel().tolist()
 
 
-def lamina(a, aq, q, piso=0):
+def _escala(a):
+    H, W, n = a.shape
+    m = np.maximum(a.reshape(H // 4, 4, W // 4, 4, n).max((1, 3, 4)), 1e-9).reshape(H // 8, 2, W // 8, 2)
+    alto, bajo = m.max((1, 3), keepdims=True), m.min((1, 3), keepdims=True)
+    k = codigo(np.where(alto < 3 * bajo, alto, m).reshape(H // 4, W // 4))
+    s = np.exp2(k / 8.0 - 20)
+    return k, np.repeat(np.repeat(s, 4, 0), 4, 1)[..., None]
+
+
+def lamina(a, aq, q, piso=0, suelta=False):
     """a: imagen lineal (H,W,3). Escala por bloques + raíz cúbica + JPEG con las tablas q = (brillo, color).
 
     La escala va por bloques de 4 px, pero los cuatro de un bloque JPEG de 8 comparten la misma cuando se parecen: solo
@@ -141,11 +162,16 @@ def lamina(a, aq, q, piso=0):
     """
     H, W = a.shape[:2]
     a = np.maximum(a, 0)
-    m = np.maximum(a.reshape(H // 4, 4, W // 4, 4, 3).max((1, 3, 4)), 1e-9).reshape(H // 8, 2, W // 8, 2)
-    alto, bajo = m.max((1, 3), keepdims=True), m.min((1, 3), keepdims=True)
-    k = codigo(np.where(alto < 3 * bajo, alto, m).reshape(H // 4, W // 4))
-    s = np.exp2(k / 8.0 - 20)
-    e = np.repeat(np.repeat(s, 4, 0), 4, 1)[..., None]
+    if suelta:      # tres láminas distintas en los canales de una imagen: cada una con su escala
+        ks = []
+        im = np.zeros((H, W, 3), np.uint8)
+        for c in range(3):
+            k, e = _escala(a[..., c:c + 1])
+            ks.append(k)
+            im[..., c] = np.round(np.cbrt(np.clip(a[..., c:c + 1] / e, 0, 1)) * 255)[..., 0]
+        Image.fromarray(im).save(aq, subsampling=0, optimize=True, keep_rgb=True, qtables=[tabla(*q[0])] * 2)
+        return np.stack(ks, -1).reshape(-1, 3), os.path.getsize(aq), None
+    k, e = _escala(a)
     im = np.maximum(np.round(np.cbrt(np.clip(a / e, 0, 1)) * 255), piso).astype(np.uint8)
     Image.fromarray(im).save(aq, subsampling=0, optimize=True, qtables=[tabla(*t) for t in q])
     r = (np.asarray(Image.open(aq)).astype(np.float32) / 255) ** 3 * e
@@ -161,7 +187,12 @@ def lee(nom):
 def referencia(nom):
     """Promedio de los canales de un mapa. Los canales se guardan divididos por ella: así la compresión no mezcla superficies claras y oscuras."""
     a = lee(nom)
-    r = np.array(a).reshape(a.shape[0], a.shape[1], -1, 3).mean(2)
+    r = np.zeros((*a.shape[:2], 3), np.float32)
+    for k in range(0, a.shape[2], 3):
+        r += a[..., k:k + 3]
+    r /= a.shape[2] // 3
+    if nom == 'sol':
+        r = np.stack([reduce(r[..., c], 512) for c in range(3)], -1)
     return np.maximum(np.maximum(r, r.mean(-1, keepdims=True) * .05), 1e-7)
 
 
@@ -176,26 +207,39 @@ def _cielo(k):
 
 
 def _abierto(_):
-    return lamina(np.array(lee('abierto')), os.path.join(WEB, 'luz', 'abierto.jpg'), ((4.5, .9, 13), (4, 1.2, 16)))[:2]
+    a = np.array(lee('abierto'))
+    n = a.shape[0] // 2
+    return lamina(a.reshape(n, 2, n, 2, 3).mean((1, 3)), os.path.join(WEB, 'luz', 'abierto.jpg'), ((4.5, .9, 13), (4, 1.2, 16)))[:2]
 
 
-def _lamparas(_):
-    a, R = lee('lamparas'), np.load(os.path.join(TMP, 'lamparas_ref.npy'))
+LUM = np.array([.2126, .7152, .0722], np.float32)
+
+
+def _lamparas(h):
+    """Tres grupos de lámparas por imagen: solo su brillo contra la referencia, que lleva el color de los rebotes."""
+    a, R = lee('lamparas'), np.load(os.path.join(TMP, 'lamparas_ref.npy')) @ LUM
     n = a.shape[0]
-    g = np.zeros((3 * n, 3 * n, 3), np.float32)
-    for i in range(a.shape[2] // 3):
-        g[i // 3 * n:(i // 3 + 1) * n, i % 3 * n:(i % 3 + 1) * n] = a[..., 3 * i:3 * i + 3] / R
-    return lamina(g, os.path.join(WEB, 'luz', 'lamparas.jpg'), ((6, .9, 14), (5, 1.5, 20)))[:2]
+    g = np.zeros((n, n, 3), np.float32)
+    for c in range(3):
+        k = 3 * h + c
+        if k < a.shape[2] // 3:
+            l = np.array(a[..., 3 * k:3 * k + 3]) @ LUM
+            g[..., c] = np.where(l < .04, 0, l) / R
+    return lamina(g, os.path.join(WEB, 'luz', f'lamparas{h}.jpg'), ((5, .9, 15),), suelta=True)[:2]
 
 
-def _sol(h):
+def reduce(a, n):
+    """Promedio por área de una imagen cuadrada a n píxeles."""
+    return np.asarray(Image.fromarray(a).resize((n, n), Image.BOX))
+
+
+def _sol(h, n=512):
     a, R = lee('sol'), np.load(os.path.join(TMP, 'sol_ref.npy'))
-    n = a.shape[0]
     g = np.zeros((4 * n, 4 * n, 3), np.float32)
     for i in range(16):
         k = h * 16 + i
         if k < a.shape[2] // 3:
-            g[i // 4 * n:(i // 4 + 1) * n, i % 4 * n:(i % 4 + 1) * n] = a[..., 3 * k:3 * k + 3] / R
+            g[i // 4 * n:(i // 4 + 1) * n, i % 4 * n:(i % 4 + 1) * n] = np.stack([reduce(np.array(a[..., 3 * k + c]), n) for c in range(3)], -1) / R
     return lamina(g, os.path.join(WEB, 'luz', f'sol{h}.jpg'), ((4, .9, 12), (2.5, 1, 11)))[:2]
 
 
@@ -243,58 +287,113 @@ def promedios(S, sal, tam):
 
 
 # ------------------------------------------------------------------ por dónde se puede caminar
-def camino(S, paso=.05, radio=.15):
-    x0, z0, x1, z1 = -2.70, -.05, 6.25, 9.15
+def camino(S, paso=.05, radio=.17, y0=.09, y1=1.9, libres=(), inicio=(5.2, 3.6)):
+    """Celdas por donde cabe alguien. Las puertas no estorban: el visor las abre al pasar."""
+    x0, z0, x1, z1 = -3.35, -.05, 10.45, 15.60
     W, H = round((x1 - x0) / paso), round((z1 - z0) / paso)
     g = np.zeros((H, W), bool)
-    libres = {'puerta_balcon'}
     for p in S.piezas:
-        if p['mat'] in ('lux', 'cielo') or p['nodo'] in libres or p['zona'] in ('cielo', 'corredor', 'losa'):
-            continue
         n = p['nodo']
-        if n and not n.startswith('puerta'):
-            pass
-        m = p['m']
-        X = S.pose(n, S.nodos[n]['ini']) if n else np.eye(4)
-        v = m.v @ X[:3, :3].T + X[:3, 3]
-        t = v[m.f]
-        k = (t[..., 1].max(1) > .09) & (t[..., 1].min(1) < 1.9)
-        t = t[k]
-        if not len(t):
+        if p['mat'] in ('lux', 'cielo') or p['zona'] in ('cielo', 'corredor', 'losa', 'solo_luz') or (n and n.startswith('puerta')) or p['item'] in libres:
             continue
-        # subdividir hasta que quepa en media celda
-        while len(t):
-            q = [t.reshape(-1, 3), t.mean(1)]
-            q = np.concatenate(q)
-            q = q[(q[:, 1] > .09) & (q[:, 1] < 1.9)]
-            i, j = ((q[:, 2] - z0) / paso).astype(int), ((q[:, 0] - x0) / paso).astype(int)
-            s = (i >= 0) & (i < H) & (j >= 0) & (j < W)
-            g[i[s], j[s]] = True
+        X = S.pose(n, S.nodos[n]['ini']) if n else np.eye(4)
+        v = p['m'].v @ X[:3, :3].T + X[:3, 3]
+        t = v[p['m'].f]
+        cabe = lambda t: t[(t[..., 1].max(1) > y0) & (t[..., 1].min(1) < y1)]
+        t = cabe(t)
+        while len(t):       # se parte cada triángulo hasta que quepa en media celda
+            q = np.concatenate([t.reshape(-1, 3), t.mean(1)])
+            q = q[(q[:, 1] > y0) & (q[:, 1] < y1)]
+            a, b = ((q[:, 2] - z0) / paso).astype(int), ((q[:, 0] - x0) / paso).astype(int)
+            k = (a >= 0) & (a < H) & (b >= 0) & (b < W)
+            g[a[k], b[k]] = True
             e = np.stack([np.linalg.norm(t[:, (a + 1) % 3][:, [0, 2]] - t[:, a][:, [0, 2]], axis=1) for a in range(3)], 1)
             t = t[e.max(1) > paso * .6]
             if not len(t):
                 break
             a, b, c = t[:, 0], t[:, 1], t[:, 2]
-            d, e_, f = (a + b) / 2, (b + c) / 2, (c + a) / 2
-            t = np.concatenate([np.stack(x, 1) for x in ((a, d, f), (d, b, e_), (f, e_, c), (d, e_, f))])
-            k = (t[..., 1].max(1) > .09) & (t[..., 1].min(1) < 1.9)
-            t = t[k]
+            d, e, f = (a + b) / 2, (b + c) / 2, (c + a) / 2
+            t = cabe(np.concatenate([np.stack(x, 1) for x in ((a, d, f), (d, b, e), (f, e, c), (d, e, f))]))
     from scipy.ndimage import distance_transform_edt, label
     d = distance_transform_edt(~g) * paso
-    # fuera del apartamento
     yy, xx = np.mgrid[0:H, 0:W]
     X, Z = x0 + (xx + .5) * paso, z0 + (yy + .5) * paso
     adentro = np.zeros((H, W), bool)
     for k, rs in obra.CUARTOS.items():
-        if k in ('closet', 'abrigos', 'lav'):
-            continue
-        for r in rs:
-            adentro |= (X > r[0]) & (X < r[1]) & (Z > r[2]) & (Z < r[3])
-    ok = (d > radio) & adentro & (X < 6.12)
+        if k not in ('closet', 'abrigos'):
+            for r in rs:
+                adentro |= (X > r[0]) & (X < min(r[1], 10.32)) & (Z > r[2]) & (Z < r[3])
+    # afuera, solo hasta la baranda
+    from shapely import contains_xy
+    adentro &= (X > -.2) | (Z > 7.8) | contains_xy(obra.TERRAZA.buffer(-.06), X, Z)
+    ok = (d > radio) & adentro
     lab, n = label(ok)
-    c = lab[int((3.4 - z0) / paso), int((3.3 - x0) / paso)]
-    ok = lab == c
+    ok = lab == lab[int((inicio[1] - z0) / paso), int((inicio[0] - x0) / paso)]
     return dict(x0=x0, z0=z0, paso=paso, w=W, h=H, bits=base64.b64encode(np.packbits(ok)).decode()), ok
+
+
+# ------------------------------------------------------------------ qué se ve desde cada sitio
+def ocultas(S, orden, sitios, lado=.6, rayos=90000, porNodo=150000):
+    """Por celda de 60 cm: piezas que se alcanzan a ver. Y por pieza guardada: qué puerta o cajón la deja ver."""
+    ids = list(S.nodos)
+    V, T, PT, NT, CL, M, B, o = [], [], [], [], [], [], [], 0
+    for k, i in enumerate(orden):
+        p = S.piezas[i]
+        if p['mat'] == 'lux':
+            continue
+        m, n = p['m'], p['nodo']
+        X = S.pose(n, S.nodos[n]['ini'] if n else 0)
+        V.append(m.v @ X[:3, :3].T + X[:3, 3]); T.append(m.f + o); o += len(m.v)
+        PT.append(np.full(len(m.f), k)); NT.append(np.full(len(m.f), ids.index(n) if n else -1)); CL.append(np.full(len(m.f), CLARO(p['mat'])))
+    caja = {}
+    for p in S.piezas:
+        if p['nodo']:
+            for t in (0.0, 1.0):
+                X = S.pose(p['nodo'], t)
+                v = p['m'].v @ X[:3, :3].T + X[:3, 3]
+                a, b = caja.get(p['nodo'], (np.full(3, 9e9), np.full(3, -9e9)))
+                caja[p['nodo']] = np.minimum(a, v.min(0)), np.maximum(b, v.max(0))
+    rq = []
+    for i in ids:
+        n = S.nodos[i]
+        M.append(S.pose(i, 0.0 if n['ini'] > .5 else 1.0) @ np.linalg.inv(S.pose(i, n['ini'])))
+        r = [q for q in n.get('req') or [] if S.nodos[q]['ini'] < .5]
+        rq.append(ids.index(r[0]) if r else -1)
+        B.append(np.concatenate(caja.get(i, (np.zeros(3), np.zeros(3)))))
+    x0, z0, x1, z1 = -3.6, -.3, 10.8, 15.9
+    w, h = round((x1 - x0) / lado), round((z1 - z0) / lado)
+    # sitios libres de cada celda: de pie, a la altura de los ojos sobre los muebles y a la altura de las mascotas
+    lib = [[] for _ in range(w * h)]
+    for (g, ok), y0, y1 in sitios:
+        a, b = np.nonzero(ok)
+        x, z = g['x0'] + (b + .5) * g['paso'], g['z0'] + (a + .5) * g['paso']
+        for q, x, z in zip(((z - z0) / lado).astype(int) * w + ((x - x0) / lado).astype(int), x, z):
+            lib[q].append((x, z, y0, y1))
+    idx, cel, ini_, oo = np.full(w * h, -1), [], [0], []
+    for q, l in enumerate(lib):
+        if l:
+            idx[q] = len(cel)
+            cel.append(q)
+            oo += l
+            ini_.append(len(oo))
+    V, T, PT, NT, CL = (np.concatenate(q) for q in (V, T, PT, NT, CL))
+    a, b = os.path.join(TMP, 'oculta.bin'), os.path.join(TMP, 'oculta.sal')
+    with open(a, 'wb') as f:
+        np.array([len(V), len(T), len(orden), len(ids), len(cel)], 'i4').tofile(f)
+        for q, t in ((V, 'f4'), (T, 'i4'), (PT, 'i4'), (NT, 'i4'), (CL, 'u1'), (np.array(M), 'f4'), (rq, 'i4'), (np.array(B), 'f4'), (ini_, 'i4'), (np.array(oo), 'f4')):
+            np.ascontiguousarray(q).astype(t).tofile(f)
+    ex, src = os.path.join(TMP, 'oculta'), os.path.join(AQUI, 'oculta.cpp')
+    if not os.path.exists(ex) or os.path.getmtime(ex) < os.path.getmtime(src):
+        subprocess.check_call(['g++', '-O3', '-march=native', '-ffast-math', '-std=c++17', '-fopenmp', '-o', ex, src, '-lembree4'])
+    subprocess.check_call([ex, a, b, str(rayos), str(porNodo)])
+    d = np.fromfile(b, np.uint8)
+    by, n = (len(orden) + 8) // 8, len(orden)
+    ve, ini, rev = d[:len(cel) * by].reshape(-1, by), d[len(cel) * by:len(cel) * by + n], d[len(cel) * by + n:].reshape(len(ids), n)
+    quien = [None if ini[p] else [int(k) for k in np.flatnonzero(rev[:, p])] or [-1] for p in range(n)]
+    print(f"  visibilidad: {len(cel)} celdas, {sum(q is not None for q in quien)} piezas guardadas, {sum(q == [-1] for q in quien)} que nunca se ven")
+    # se guarda por columnas: una pieza se ve desde celdas vecinas, y así se comprime mucho mejor
+    bits = np.unpackbits(ve, axis=1, bitorder='little')[:, :n + 1].T
+    return dict(x0=x0, z0=z0, lado=lado, w=w, h=h, n=len(cel), por=(n + 1 + 7) // 8), idx, bits, quien
 
 
 def principal():
@@ -304,52 +403,68 @@ def principal():
     S, sal = d['S'], d['sal']
     from atlas import TAM
     solo = sys.argv[1:]
+    nl = (len(GRUPOS) + 2) // 3
     if not solo or 'luz' in solo:
-        ts = [('cielo', 0), ('cielo', 1), ('cielo', 2), ('abierto', 0), ('lamparas', 0)] + [('sol', h) for h in range(4)]
+        ts = [('cielo', 0), ('cielo', 1), ('cielo', 2), ('abierto', 0)] + [('lamparas', h) for h in range(nl)] + [('sol', h) for h in range(4)]
         rf = [('ref', n) for n in ('cielo', 'lamparas', 'sol')]
-        with ProcessPoolExecutor(4) as ex:
+        with ProcessPoolExecutor(3) as ex:
             r = list(ex.map(_tarea, rf))
             r += list(ex.map(_tarea, ts))
         ts = rf + ts
         E = Bin()
         esc = {}
         for (n, k), (cod, tm) in zip(ts, r):
-            esc[f'{n}{k}' if n in ('cielo', 'sol') else k + '_ref' if n == 'ref' else n] = E.enteros(cod.astype(int), 2)
+            esc[k + '_ref' if n == 'ref' else n if n == 'abierto' else f'{n}{k}'] = E.enteros(cod.astype(int), 2)
             print(f'  {n} {k}: {tm / 1024:.0f} KB')
         t, z = E.texto()
         json.dump(dict(tablas=esc, datos=t), open(os.path.join(WEB, 'luz', 'escalas.json'), 'w'), separators=(',', ':'))
-        print(f'  escalas: {z / 1024:.0f} KB')
+        print(f'  escalas: {z / 1024:.0f} KB, total {sum(os.path.getsize(os.path.join(WEB, "luz", f)) for f in os.listdir(os.path.join(WEB, "luz"))) / 1e6:.1f} MB')
     if not solo or 'geo' in solo:
-        B, G, Z, lo, hi, ids, its = geometria(S, sal, TAM)
+        B, G, Z, lo, hi, ids, its, orden = geometria(S, sal, TAM)
         T = promedios(S, sal, TAM)
         nav, ok = camino(S)
+        chico = {'tapete_sala', 'tapete_entrada', 'tapete_cama', 'tapete_hab', 'tapete_bano', 'tapete_tina', 'juguetes'}
+        navm, okm = camino(S, radio=.13, y0=.045, y1=.40, libres=chico)      # perro y gato pasan por debajo de la mesa
+        celdas, idx, bits, quien = ocultas(S, orden, ((camino(S, radio=.09, y0=.96, y1=1.94), .98, 1.92), ((nav, ok), .3, 1.0), ((navm, okm), .15, .40)))
+        celdas['idx'] = B.enteros(idx + 1, 2)
+        celdas['bits'] = B.crudo(np.packbits(bits, axis=1))
         t, z = B.texto()
         mu = unary_union([shbox(b[0], b[2], b[1], b[3]) for b in obra.SOL if len(b) == 4])
-        van = unary_union([shbox(h[0], h[2], h[1], h[3]) for h in obra.HUE])
+        nichos = {tuple(n) for n in obra.NICHOS}
+        van = unary_union([shbox(h[0], h[2], h[1], h[3]) for h in obra.HUE if tuple(h[:4]) not in nichos])
         r3 = lambda q: [round(float(x), 3) for x in q]
         anillos = lambda g: [[r3(c) for c in a.coords[:-1]] for p in (g.geoms if hasattr(g, 'geoms') else [g]) for a in (p.exterior, *p.interiors)]
         # losa de cubierta: solo da sombra (evita que el sol se cuele por la junta entre muro y techo)
         planta = unary_union([shbox(b[0], b[2], b[1], b[3]) for b in obra.SOL] + [shbox(r[0], r[2], r[1], r[3]) for k, rs in obra.CUARTOS.items() if k != 'balcon' for r in rs])
-        cub = planta.intersection(unary_union([shbox(-.2, -.2, 6.37, 5.6), shbox(-2.15, 5.6, 6.37, 9.49)]))
+        cub = planta.intersection(unary_union([shbox(-.2, -.2, 10.6, 8.0), shbox(-2.2, 7.8, 10.6, 15.7)]))
         cub = Polygon(max(cub.geoms, key=lambda g: g.area).exterior if hasattr(cub, 'geoms') else cub.exterior).simplify(1e-6)
+        # hueco de cada puerta: al caminar por ahí, se abre
+        paso = {}
+        for p in S.piezas:
+            n = p['nodo']
+            if n and n.startswith('puerta'):
+                a, b = p['m'].v.min(0), p['m'].v.max(0)
+                q = paso.setdefault(n, [9, -9, 9, -9])
+                paso[n] = [min(q[0], a[0]), max(q[1], b[0]), min(q[2], a[2]), max(q[3], b[2])]
         J = dict(
             techo=[r3(c) for c in cub.exterior.coords[:-1]],
-            lo=lo.tolist(), hi=hi.tolist(), tam=TAM, grupos=G, piezas=Z,
+            lo=lo.tolist(), hi=hi.tolist(), tam=TAM, grupos=G, piezas=Z, guardadas={k: q for k, q in enumerate(quien) if q}, celdas=celdas,
             nodos=[dict((k, ([round(x, 5) for x in v] if isinstance(v, list) and v and not isinstance(v[0], str) else v)) for k, v in S.nodos[i].items() if v not in (None, False)) for i in ids],
             choques=S.choques,
             items=[{k: v for k, v in S.items[i].items() if k != 'n'} for i in its],
             luces=[dict(l, pos=r3(l['pos']), **({'fin': r3(l['fin'])} if 'fin' in l else {})) for l in S.luces],
-            grupos_luz=d['GRUPOS'], sondas=SONDAS, AZ=d['AZ'], EL=d['EL'],
+            grupos_luz=d['GRUPOS'], sondas=list(SONDAS), sondas_geo=[[None if q is None else list(q) for q in v] for v in SONDAS.values()], AZ=d['AZ'], EL=d['EL'],
             materiales={k: v for k, v in MATS.items() if any(g['m'] == k for g in G)},
             albedo={k: [round(float(x), 4) for x in albedo(k)] for k in MATS},
-            tomas=d['TOMAS'], muros=anillos(mu), vanos=anillos(van), cuartos={k: [list(r) for r in v] for k, v in obra.CUARTOS.items()}, medir=MEDIR,
+            tomas=d['TOMAS'], muros=anillos(mu), vanos=anillos(van), pasos=[[k, *r3(v)] for k, v in paso.items()], borde=[r3(p) for p in obra.BORDE], ventanales=[r3((x, *f)) for x, f in ((-.10, obra.F1), (-2.10, obra.F2), (-2.10, obra.F3))],
+            cuartos={k: [list(r) for r in v] for k, v in obra.CUARTOS.items()}, medir=MEDIR,
             luz={k: {n: [float(f'{x:.4g}') for x in v] if n != 'n' else v for n, v in q.items()} for k, q in T.items()},
-            nav=nav, datos=t)
+            nav=nav, navm=navm, datos=t)
         json.dump(J, open(os.path.join(WEB, 'datos', 'apartamento.json'), 'w'), separators=(',', ':'), ensure_ascii=False)
-        print(f"  geometría: {z / 1024:.0f} KB comprimida, {len(G)} grupos, json {os.path.getsize(os.path.join(WEB, 'datos', 'apartamento.json')) / 1024:.0f} KB; celdas para caminar {int(ok.sum())}")
+        print(f"  geometría: {z / 1024:.0f} KB comprimida, {len(G)} grupos, {len(Z)} piezas, json {os.path.getsize(os.path.join(WEB, 'datos', 'apartamento.json')) / 1024:.0f} KB; celdas para caminar {int(ok.sum())} y {int(okm.sum())}")
         for k, q in T.items():
-            print(f"  {k:11s} n={q['n']:5d} cielo(G) {q['cielo'][[1, 4, 7]].round(4)} lámparas {q['lamparas'][1::3].round(0)} sol máx {q['sol'][1::3].max():.4f} directo máx {q['directo'].max():.3f}")
-        return ok
+            print(f"  {k:11s} n={q['n']:5d} cielo(G) {q['cielo'][[1, 4, 7]].round(4)} sol máx {q['sol'][1::3].max():.4f} directo máx {q['directo'].max():.3f} lámparas", {g: int(round(v)) for g, v in zip(GRUPOS, q['lamparas'][1::3]) if v >= 1})
+        return ok, okm
     return None
 
 

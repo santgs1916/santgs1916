@@ -3,16 +3,10 @@
 import * as THREE from 'three';
 
 const RAD = Math.PI / 180;
-export const LUGARES = [
-  { id: 'bogota', nombre: 'Bogotá', lat: 4.71, lon: -74.07, tz: -5 },
-  { id: 'medellin', nombre: 'Medellín', lat: 6.25, lon: -75.56, tz: -5 },
-  { id: 'mexico', nombre: 'Ciudad de México', lat: 19.43, lon: -99.13, tz: -6 },
-  { id: 'lima', nombre: 'Lima', lat: -12.05, lon: -77.04, tz: -5 },
-  { id: 'santiago', nombre: 'Santiago', lat: -33.45, lon: -70.67, tz: -4 },
-  { id: 'buenosaires', nombre: 'Buenos Aires', lat: -34.6, lon: -58.38, tz: -3 },
-  { id: 'miami', nombre: 'Miami', lat: 25.76, lon: -80.19, tz: -5 },
-  { id: 'madrid', nombre: 'Madrid', lat: 40.42, lon: -3.7, tz: 1 },
-];
+// Bahía Vizcaína, Miami Beach. La terraza mira al occidente, hacia Downtown y Brickell
+export const MIAMI = { lat: 25.785, lon: -80.146, rumbo: 270 };
+// horario de verano: del segundo domingo de marzo al primero de noviembre
+export const miami = dia => ({ ...MIAMI, tz: dia >= 68 && dia < 307 ? -4 : -5 });
 
 // Azimut (desde el norte, hacia el este) y altura del sol, en grados. hora = hora de reloj.
 export function posicionSol(dia, hora, lugar) {
@@ -134,7 +128,7 @@ export class Cielo {
     r.sol = E0.map((e, c) => e * tr[c] * borde * W.sol);
     r.dir = [-Math.cos(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), -Math.sin(az * RAD) * Math.cos(el * RAD)];
     // domo
-    const o = [0, 0, 0], gris = W.gris, noche = [.00012, .00016, .00028];
+    const o = [0, 0, 0], gris = W.gris, noche = [.00022, .00026, .00040];
     const Eov = el > -6 ? (.3 * Math.max(0, Math.min(1, (el + 6) / 6)) + 21 * s) : 0, Lz = Eov * 9 / (7 * Math.PI);
     let Eh = [0, 0, 0]; const zs = [[0, 0, 0], [0, 0, 0]], ws = [0, 0], f = this.f;
     for (let j = 0; j < ME; j++) {
@@ -169,46 +163,81 @@ export class Cielo {
   sube() { const h = THREE.DataUtils.toHalfFloat; for (let i = 0; i < MA * ME; i++) { for (let c = 0; c < 3; c++) this.datos[i * 4 + c] = h(Math.min(60000, this.f[i * 3 + c])); this.datos[i * 4 + 3] = 15360; } this.tex.needsUpdate = true; }
 }
 
-// GLSL: color del cielo hacia una dirección
+// luz del sol a cierta altura (km): las nubes la siguen recibiendo cuando abajo ya se ocultó
+Cielo.prototype.solEn = function (el, km) { const o = [0, 0, 0], baja = Math.acos(6360 / (6360 + km)) / RAD, x = Math.max(0, Math.min(1, (el + baja) / 1.2)); this.atm.busca(this.atm.T, km, Math.sin(Math.max(el, -baja + .05) * RAD), o); return E0.map((e, c) => e * o[c] * x); };
+
+// ------------------------------------------------------------------ GLSL: cielo hacia una dirección
 export const GLSL_DOMO = `
-uniform sampler2D uCieloT; uniform sampler2D uRuido; uniform vec3 uSolDir;
+uniform sampler2D uCieloT; uniform vec3 uSolDir;
 vec3 domo(vec3 d){
   float e = asin(clamp(d.y, 0., 1.)); vec2 h = normalize(d.xz + 1e-5), s = normalize(uSolDir.xz + 1e-5);
   float a = acos(clamp(dot(h, s), -1., 1.));
   vec2 t = vec2(a / 3.14159265 * 47. / 48. + .5 / 48., sqrt(e / 1.5707963) * 31. / 32. + .5 / 32.);
   return texture2D(uCieloT, t).rgb;
 }`;
-export const GLSL_CIELO = `
+// El cielo completo, con nubes, se pinta en una panorámica (más fina hacia el occidente y el horizonte) y de ahí lo leen todos
+export const GLSL_PANO = `
+uniform sampler2D uPano;
+vec2 aPano(vec3 d){ float a = atan(d.z, -d.x) / 3.14159265, e = max(asin(clamp(d.y, -1., 1.)), 0.) / 1.5707963; return vec2(.5 + .5 * a * (1.35 - .35 * a * a), (sqrt(.09 + 2.8 * e) - .3) / 1.4); }
+vec4 cielo(vec3 d){ return textureLod(uPano, aPano(d), 0.); }`;
+export const F_PANO = `
 ${GLSL_DOMO}
-uniform vec3 uSolCol; uniform vec4 uNube; uniform float uNoche;
-vec3 cielo(vec3 d, float disco){
-  vec3 L = domo(d); float nu = dot(d, uSolDir);
-  // nubes sobre un plano lejano
-  float alto = max(d.y, .012);
-  vec2 q = d.xz / (alto + .10) * .16 + uNube.zw;
-  float n = texture2D(uRuido, q).r * .56 + texture2D(uRuido, q * 2.7 + .31).r * .27 + texture2D(uRuido, q * 7.9 + .7).g * .17;
-  vec2 hs = normalize(uSolDir.xz + 1e-5) * .035;
-  float n2 = texture2D(uRuido, q + hs).r * .56 + texture2D(uRuido, (q + hs) * 2.7 + .31).r * .27 + texture2D(uRuido, (q + hs) * 7.9 + .7).g * .17;
-  float cub = 1. - uNube.x, den = smoothstep(cub, cub + .30, n), den2 = smoothstep(cub, cub + .34, n2);
-  float vis = smoothstep(.0, .10, d.y);
-  vec3 amb = (domo(vec3(0., 1., 0.)) * .5 + domo(normalize(vec3(d.x, .25, d.z))) * .5);
-  float br = exp(-den2 * 2.6);
-  vec3 cn = amb * (1.25 + .3 * br) + uSolCol * (.09 * br + .10 * pow(max(nu, 0.), 10.) * exp(-den * 2.)) ;
-  L = mix(L, cn, den * vis * .92 * (1. - uNube.y));
-  // disco y halo
-  float ang = acos(clamp(nu, -1., 1.));
-  L += uSolCol * (disco * smoothstep(.0068, .0044, ang) * 60. + .012 * exp(-ang * 26.)) * (1. - den * .95) * (1. - uNube.y);
-  // estrellas
-  if (uNoche > .01 && d.y > 0.) {
-    vec3 c = floor(d * 180.); float r = fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453), f = length(fract(d * 180.) - .5);
-    L += step(.9965, r) * smoothstep(.42, .0, f) * uNoche * (1. - den) * (r - .996) * 60. * vec3(.9, .95, 1.) * smoothstep(0., .25, d.y) * .006;
+uniform sampler2D uAzar; uniform vec3 uSolN, uSolC, uResp; uniform vec4 uNube; uniform float uNoche, uTn; uniform vec2 uPasos; varying vec2 vUv;
+float az2(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+float ruido(vec3 x){ vec3 p = floor(x), f = fract(x); f = f * f * (3. - 2. * f); vec2 g = textureLod(uAzar, (p.xy + vec2(37., 239.) * p.z + f.xy + .5) / 256., 0.).rg; return mix(g.x, g.y, f.z); }
+const float B0 = 1.15, B1 = 3.1;   // base y tope de las nubes, en km
+float densidad(vec3 p, int oct){
+  float h = (p.y - B0) / (B1 - B0); if (h < 0. || h > 1.) return 0.;
+  vec3 q = p * .42 + vec3(uTn * .010, 0., uTn * .004); float grande = ruido(vec3(p.xz * .055 + 7.3, 3.1)) ;
+  float f = .5 * ruido(q); q = q * 2.03 + 11.7; f += .25 * ruido(q); if (oct > 2) { q = q * 2.07 + 5.1; f += .125 * ruido(q); } if (oct > 3) { q = q * 2.11 + 3.3; f += .0625 * ruido(q); q = q * 2.17 + 9.1; f += .032 * ruido(q); }
+  f /= oct > 3 ? .969 : oct > 2 ? .875 : .75; float cub = uNube.x; float um = mix(.74, .30, cub) + (.5 - grande) * .30 + h * mix(.17, .05, uNube.y);
+  return clamp((f - um) * 5.2, 0., 1.) * smoothstep(0., .07, h) * smoothstep(1., .72, h);
+}
+void main(){
+  float x = vUv.x * 2. - 1., a = x; for (int i = 0; i < 5; i++) a -= (a * (1.35 - .35 * a * a) - x) / (1.35 - 1.05 * a * a); a *= 3.14159265; float e = (.3 * vUv.y + .7 * vUv.y * vUv.y) * 1.5707963; vec3 d = vec3(-cos(a) * cos(e), sin(e), sin(a) * cos(e));
+  vec3 L = domo(d); float nu = dot(d, uSolDir); vec3 arriba = domo(vec3(0., 1., 0.)), lado = domo(normalize(vec3(d.x, .18, d.z)));
+  // resplandor de la ciudad en la bruma
+  L += uNoche * (vec3(.00040, .00060, .00125) + uResp * (exp(-max(d.y, 0.) * 9.) * (.55 + .45 * smoothstep(-.1, .9, -d.x)) + .06));
+  float T = 1.; vec3 S = vec3(0.);
+  if (d.y > .002) {
+    // cirros altos
+    { float R = 6360., H = 9.; float b = R * d.y, t = -b + sqrt(b * b + 2. * R * H + H * H); vec2 q = d.xz * t * .035 + uTn * .0006; vec2 w = vec2(ruido(vec3(q * 1.3, 1.)), ruido(vec3(q * 1.3, 5.))) * 1.6; float c = .55 * ruido(vec3(q.x * 5. + w.x * 2., q.y * 1.5 + w.y, 2.)) + .28 * ruido(vec3(q.x * 13. + w.x * 4., q.y * 3.4 + w.y, 4.)) + .17 * ruido(vec3(q * vec2(34., 9.) + w * 5., 8.)); c = smoothstep(.50, .95, c + uNube.z * .22) * .55 * smoothstep(.02, .16, d.y);
+      vec3 luz = uSolC * (.030 + .10 * pow(max(nu, 0.), 6.)) + arriba * .55 + uNoche * uResp * .25; L = mix(L, luz + L * .35, c * (1. - uNube.y)); }
+    // cúmulos: se recorre la capa y en cada punto se mira cuánta luz le llega del sol
+    float R = 6360., b = R * d.y, t0 = -b + sqrt(b * b + 2. * R * B0 + B0 * B0), t1 = min(-b + sqrt(b * b + 2. * R * B1 + B1 * B1), t0 + 26.), j = az2(gl_FragCoord.xy), dt = (t1 - t0) / uPasos.x; int oct = t0 > 60. ? 3 : 5;
+    float g1 = .62, f1 = (1. - g1 * g1) / pow(1. + g1 * g1 - 2. * g1 * nu, 1.5) * .0796, f2 = .0796 * .7 , fase = mix(f2, f1, .62), lejos = exp(-t0 / 62.); vec3 aa = arriba * .95 + lado * .32 + uNoche * uResp * .9, ab = lado * .55 + arriba * .15 + uNoche * uResp * 2.6;
+    if (lejos > .02) for (float i = 0.; i < uPasos.x; i++) {
+      float t = t0 + (i + j) * dt; vec3 p = d * t; p.y += t * t * (1. - d.y * d.y) / (2. * R); float de = densidad(p, oct); if (de < .004) continue; float h = (p.y - B0) / (B1 - B0), sig = de * 9.;
+      float ta = 0., pa = .10; vec3 q = p; for (float k = 0.; k < uPasos.y; k++) { q += uSolDir * pa; ta += densidad(q, 3) * pa; pa *= 1.8; } float so = exp(-ta * 7.) + .32 * exp(-ta * 1.5); vec3 l = uSolN * so * fase * (1. - .55 * exp(-de * 7.)) + mix(ab, aa, h) * .52;
+      float dT = exp(-sig * dt); S += T * (1. - dT) * l; T *= dT; if (T < .015) { T = 0.; break; }
+    }
+    float v = smoothstep(.002, .02, d.y) * lejos * (1. - uNube.y); S = S * v + L * (1. - T) * (1. - v); T = T; L = L * T + S;
   }
-  return L;
+  gl_FragColor = vec4(min(L, vec3(900.)), T);
+}`;
+// Se ve por la ventana: panorámica más lo que necesita nitidez (sol, luna y estrellas)
+export const F_TELON = `
+varying vec3 vD; uniform vec4 uZonas; uniform vec3 uSolCol, uSolDir, uLunaDir, uResp; uniform float uNoche, uAlfaD, uLuna; uniform sampler2D uAzar; ${GLSL_PANO}
+void main(){
+  vec3 d = normalize(vD); vec4 c = cielo(vec3(d.x, max(d.y, .0), d.z)); float nu = dot(d, uSolDir), ang = acos(clamp(nu, -1., 1.)), T = c.a * smoothstep(-.003, .004, d.y);
+  c.rgb += uSolCol * T * (smoothstep(.0050, .0044, ang) * 260. * (.35 + .65 * sqrt(max(0., 1. - ang * ang / 2.5e-5))) + .35 * exp(-ang * 95.) + .012 * exp(-ang * 14.));
+  if (uNoche > .01 && d.y > .0) {
+    float m = dot(d, uLunaDir), al = acos(clamp(m, -1., 1.)); if (al < .30) { vec3 u = normalize(cross(vec3(0., 1., 0.), uLunaDir)), v = cross(uLunaDir, u); vec2 q = vec2(dot(d, u), dot(d, v)) / .0072; float r = dot(q, q), man = texture2D(uAzar, q * .012 + .31).r * .5 + texture2D(uAzar, q * .031 + .7).r * .5; vec3 n = vec3(q, sqrt(max(0., 1. - r))); float fz = max(dot(n, vec3(dot(uSolDir, u), dot(uSolDir, v), -dot(uSolDir, uLunaDir))), 0.); c.rgb += T * uNoche * uLuna * (smoothstep(1.06, .94, r) * step(.0, m) * vec3(1., .96, .88) * .30 * (.35 + .8 * smoothstep(.2, .8, man)) * sqrt(fz) + vec3(.8, .9, 1.) * (.0045 * exp(-al * 32.) + .0007 * exp(-al * 9.))); }
+    vec3 g = d * 210., k = floor(g); float h = fract(sin(dot(k, vec3(12.9898, 78.233, 37.719))) * 43758.5453), f = length(fract(g) - .5); c.rgb += step(.9972, h) * smoothstep(.34, .05, f) * uNoche * uNoche * T * (h - .9968) * vec3(.9, .95, 1.) * smoothstep(.02, .35, d.y) * 1.3;
+  }
+  gl_FragColor = vec4(min(c.rgb * uZonas.y, vec3(300.)), uAlfaD > .5 ? 60. : 1.);
 }`;
 
-// Ruido repetible para nubes, árboles y agua
+const suerte = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+// Azar suave en 3D a partir de una imagen: el canal verde es el rojo corrido, así una sola lectura da dos capas
+export function azarTex() {
+  const n = 256, r = suerte(20), v = new Uint8Array(n * n), d = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) v[i] = r() * 255.99;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x; d[i * 4] = v[i]; d[i * 4 + 1] = v[((y + 239) % n) * n + (x + 37) % n]; d[i * 4 + 2] = v[((y + 91) % n) * n + (x + 143) % n]; d[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+// Ruido repetible con niveles para agua, árboles y fachadas
 export function ruidoTex(n = 256) {
-  const rnd = (() => { let s = 1234567; return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
+  const rnd = suerte(1234567);
   const capa = p => { const g = new Float32Array(p * p); for (let i = 0; i < g.length; i++) g[i] = rnd(); return (x, y) => { const X = x * p, Y = y * p, i = Math.floor(X), j = Math.floor(Y); let a = X - i, b = Y - j; a = a * a * a * (a * (a * 6 - 15) + 10); b = b * b * b * (b * (b * 6 - 15) + 10); const v = (u, w) => g[((w % p + p) % p) * p + (u % p + p) % p]; return (v(i, j) * (1 - a) + v(i + 1, j) * a) * (1 - b) + (v(i, j + 1) * (1 - a) + v(i + 1, j + 1) * a) * b; }; };
   const c1 = [4, 8, 16, 32, 64].map(capa), c2 = [16, 32, 64, 128].map(capa), d = new Uint8Array(n * n * 4);
   const A = new Float32Array(n * n), B = new Float32Array(n * n);

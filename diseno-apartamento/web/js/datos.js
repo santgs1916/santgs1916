@@ -45,6 +45,7 @@ export const hex = h => [1, 3, 5].map(i => linea(parseInt(h.slice(i, i + 2), 16)
 // Devuelve los grupos de geometría listos para three.js
 export async function geometrias(J) {
   const b = await infla(b64(J.datos)); J.datos = null;
+  { const c = J.celdas; c.I = enteros(b, c.idx, Uint16Array); c.B = b.slice(c.bits[0], c.bits[0] + c.bits[1]); }
   const lo = J.lo, es = J.hi.map((h, i) => (h - lo[i]) / 65535), gam = new Uint8Array(256);
   for (let i = 0; i < 256; i++) gam[i] = Math.round(255 * Math.sqrt(linea(i / 255)));   // se guarda en raíz: el sombreador eleva al cuadrado
   return J.grupos.map((g, gi) => {

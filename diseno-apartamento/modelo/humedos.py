@@ -69,10 +69,10 @@ def bano(S):
         b.n = -b.n
         b.f = b.f[:, ::-1]
     S.add(b, 'loza', item=it, dens=.9, **k)
-    r = rejilla(np.array(P)[::2, ::2])
+    r = rejilla(np.array(P))
     if r.n[:, 1].mean() > 0:
         r.n, r.f = -r.n, r.f[:, ::-1]
-    S.add(r.mover(0, -.004, 0), 'loza', item=it, dens=.3, cfg=1, **k)   # por debajo
+    S.add(r.mover(0, -.006, 0), 'loza', item=it, dens=.3, cfg=1, **k)   # por debajo
     S.add(torno([(0, .003), (.02, .003), (.022, 0)], 18).mover(3.85, h - .072, 6.98), 'acero', item=it, proxy='nulo', **k)
     g = unir(torno([(0, 0), (.026, 0), (.026, .008), (.019, .014), (.0185, .13), (.014, .137), (0, .138)], 20, quiebre=40), tubo(suave([[-.0, .10, 0], [-.06, .115, 0], [-.115, .105, 0], [-.122, .085, 0]], 10), .0105, 10), tubo(suave([[0, .138, 0], [.0, .155, 0], [-.03, .172, 0], [-.075, .18, 0]], 8), .006, 8))
     S.add(g.mover(4.045, h + .055, 6.98), 'acero', item=it, proxy='nulo', **k)
@@ -436,7 +436,7 @@ def tablero(S):
     nd = S.giro('tablero', 'Puerta del tablero', E.p(.004, 0, .068), E.d(0, 1, 0), -118, 'pasillo', cfg=1)
     S.add(E.poner(caja(.004, W - .004, .004, H - .004, .062, .068, b=.002)), 'plastico', nodo=nd, dens=.7, **k)
     S.add(E.poner(caja(W - .045, W - .020, H / 2 - .02, H / 2 + .02, .068, .071, b=.001)), 'negro', nodo=nd, proxy='nulo', **k)
-    S.add(E.poner(unir(*[caja(a, b, .002, H - .002, .030, .062, b=0, sin='-z +z') for a, b in ((.002, .010), (W - .010, W - .002))], *[caja(.010, W - .010, a, b, .030, .062, b=0, sin='-z +z -x +x') for a, b in ((.002, .010), (H - .010, H - .002))])), 'plastico', dens=.4, **k)
+    S.add(E.poner(unir(*[caja(a, b, .002, H - .002, .030, .062, b=0, sin='-z') for a, b in ((.002, .010), (W - .010, W - .002))], *[caja(.010, W - .010, a, b, .030, .062, b=0, sin='-z -x +x') for a, b in ((.002, .010), (H - .010, H - .002))])), 'plastico', dens=.4, **k)
 
 
 def cuarto_ropas(S):

@@ -1,62 +1,82 @@
-// La luz del día: qué hora es, dónde está el sol, cuánta luz llega a cada cuarto y cómo se adapta el ojo.
-import { Cielo, posicionSol, amanecer, pesosSol, luma, TIEMPOS, LUGARES } from './cielo.js';
+// La luz del día y de las lámparas: qué hora es, dónde está el sol, cuánta luz llega a cada cuarto y cómo se adapta el ojo.
+import { Cielo, posicionSol, amanecer, pesosSol, luma, TIEMPOS, MIAMI, miami } from './cielo.js';
 import { U } from './sombreado.js';
 
-const PI = Math.PI, RAD = PI / 180;
-const TIBIA = [1, .705, .43], CALIDA = [1, .63, .335], norma = c => c.map(v => v / luma(c));
-const COLOR = { sala: norma(TIBIA), mesas: norma(CALIDA), bano: norma([1, .76, .52]), cocina: norma([1, .74, .49]) };
-export const CUARTOS_LUZ = [['sala', 'Sala'], ['comedor', 'Comedor'], ['cocina', 'Cocina'], ['estudio', 'Escritorio'], ['entrada', 'Entrada'], ['pasillo', 'Pasillo'], ['habitacion', 'Habitación'], ['bano', 'Baño'], ['ropas', 'Clóset de ropas'], ['balcon', 'Balcón']];
-export const RUMBOS = [['N', 0, 'norte'], ['NE', 45, 'nororiente'], ['E', 90, 'oriente'], ['SE', 135, 'suroriente'], ['S', 180, 'sur'], ['SO', 225, 'suroccidente'], ['O', 270, 'occidente'], ['NO', 315, 'noroccidente']];
+const PI = Math.PI, RAD = PI / 180, sube = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const CUARTOS_LUZ = [['sala', 'Sala'], ['comedor', 'Comedor'], ['cocina', 'Cocina'], ['estudio', 'Estudio'], ['entrada', 'Entrada'], ['pasillo', 'Pasillo'], ['habitacion', 'Habitación'], ['bano', 'Baño'], ['social', 'Baño social'], ['ropas', 'Ropas'], ['balcon', 'Terraza']];
+// Luces del apartamento. k: brillo con que se ve la lámpara · led: tira de color cambiante
+const c2700 = [1, .655, .345], c3000 = [1, .70, .42], c4000 = [1, .82, .64];
+export const LUCES = {
+  sala: { t: 'Luces de techo', c: c3000, k: 5 }, sala_led: { t: 'Luz indirecta del cielo raso', c: c2700, k: 3 }, tv_sala: { t: 'LED detrás del televisor', c: c2700, k: 4, led: 1 }, cine_sala: { t: 'Televisor', c: [.8, .9, 1], k: 0, tele: 'sala' }, pie: { t: 'Lámpara de arco', c: c2700, k: 5 },
+  comedor: { t: 'Lámpara del comedor', c: c2700, k: 4 }, cocina: { t: 'Luces de techo', c: c4000, k: 5 }, cocina_led: { t: 'LED bajo los muebles', c: c3000, k: 4, led: 1 }, isla: { t: 'Lámparas de la isla', c: c2700, k: 5 }, entrada: { t: 'Entrada y pasillo', c: c3000, k: 5 }, estudio: { t: 'Luces del estudio', c: c3000, k: 5 },
+  habitacion: { t: 'Luces de techo', c: c3000, k: 5 }, hab_led: { t: 'Luz indirecta del cielo raso', c: c2700, k: 3 }, mesas: { t: 'Lámparas de noche', c: c2700, k: 2.2 }, tv_hab: { t: 'LED detrás del televisor', c: c2700, k: 4, led: 1 }, cine_hab: { t: 'Televisor', c: [.8, .9, 1], k: 0, tele: 'hab' },
+  bano: { t: 'Luces de techo', c: c3000, k: 5 }, bano_led: { t: 'Luz de los espejos', c: c4000, k: 4 }, social: { t: 'Baño social', c: c3000, k: 5 }, servicio: { t: 'Luz del cuarto de ropas', c: c4000, k: 5 }, balcon: { t: 'Luces de la terraza', c: c2700, k: 4 }, corredor: { t: 'Corredor del edificio', c: c3000, k: 4 },
+};
+export const TIRAS = { calido: ['Cálido', [1, .655, .345]], blanco: ['Blanco', [.86, .95, 1]], ambar: ['Ámbar', [1, .42, .06]], coral: ['Coral', [1, .20, .13]], rosa: ['Rosa', [1, .10, .42]], violeta: ['Violeta', [.48, .12, 1]], azul: ['Azul', [.07, .30, 1]], turquesa: ['Turquesa', [.03, .85, .75]] };
+// el ojo ve los colores saturados más brillantes de lo que dice su luminancia: el azul no llega a los mismos lux que el blanco
+const norma = c => { const l = luma(c), m = Math.max(...c), k = l ** .45 * (m * .72) ** .55; return c.map(v => v / k); };
+export const ESCENAS = {
+  noche: ['Noche', { sala: .16, sala_led: .85, tv_sala: 1, cine_sala: 1, pie: .9, comedor: .7, cocina: .28, cocina_led: 1, isla: .85, entrada: .45, estudio: .5, habitacion: .06, hab_led: .8, mesas: 1, tv_hab: 1, cine_hab: 1, bano: .5, bano_led: 1, social: .7, servicio: .5, balcon: 1 }],
+  todo: ['Todo prendido', Object.fromEntries(Object.keys(LUCES).map(g => [g, 1]))],
+  cine: ['Cine', { tv_sala: .8, cine_sala: 1, sala_led: .06, cocina_led: .25, tv_hab: .8, cine_hab: 1, balcon: .3 }],
+  cena: ['Cena', { comedor: .8, sala_led: .28, isla: .5, cocina_led: .6, pie: .5, balcon: .8, entrada: .15, mesas: .7, hab_led: .2, bano_led: .5 }],
+  relajo: ['Relajado', { sala_led: .38, tv_sala: .7, pie: .7, cocina_led: .4, hab_led: .35, mesas: .7, tv_hab: .6, bano_led: .6, balcon: .6 }],
+  apagado: ['Todo apagado', {}],
+};
 
 export class LuzDia {
   constructor(J, motor, exterior, cielo) {
-    this.J = J; this.motor = motor; this.ext = exterior; this.cielo = cielo; this.cielo2 = new Cielo(cielo.atm);
-    this.e = { dia: 172, hora: 15.5, tiempo: 'despejado', lugar: 0, rumbo: 270, lam: Object.fromEntries(J.grupos_luz.map(g => [g, g === 'mesas' || g === 'bano' || g === 'corredor' ? 1 : 0])), tv: 0 };
-    this.expo = 1; this.gan = [1, 1, 1]; this.medido = 0; this.aDonde = null;
+    this.J = J; this.motor = motor; this.ext = exterior; this.cielo = cielo; this.cielo2 = new Cielo(cielo.atm); const G = J.grupos_luz;
+    // lam: cuánto debe quedar prendida cada luz · ve: cuánto va prendida en este instante (suben y bajan suave)
+    this.e = { dia: 80, hora: 18.4, tiempo: 'despejado', lam: Object.fromEntries(G.map(g => [g, g === 'corredor' ? 1 : 0])), color: { tv_sala: 'calido', tv_hab: 'calido', cocina_led: 'calido' } }; this.ve = Object.fromEntries(G.map(g => [g, 0])); this.pantalla = { sala: [.5, .7, 1], hab: [.5, .7, 1] };
+    this.expo = 1; this.gan = [1, 1, 1]; this.medido = 0;
   }
-  sol(hora = this.e.hora, dia = this.e.dia) { const s = posicionSol(dia, hora, LUGARES[this.e.lugar]); return { el: s.el, az: s.az, rel: ((s.az - this.e.rumbo + 540) % 360) - 180 }; }
-  dias() { return amanecer(this.e.dia, LUGARES[this.e.lugar]); }
-  color(g) { return COLOR[g] || COLOR.sala; }
+  sol(hora = this.e.hora, dia = this.e.dia) { const s = posicionSol(dia, hora, miami(dia)); return { el: s.el, az: s.az, rel: ((s.az - MIAMI.rumbo + 540) % 360) - 180 }; }
+  dias(dia = this.e.dia) { return amanecer(dia, miami(dia)); }
+  color(g) { const q = LUCES[g], t = this.e.color[g]; if (q.tele) return norma(this.pantalla[q.tele]); return norma(q.led && t ? TIRAS[t][1] : q.c); }
 
   // Lux (en miles) de un cuarto: natural indirecta, sol directo promedio y lámparas
-  cuarto(k, r = this.r, lam = this.e.lam) {
+  cuarto(k, r = this.r, lam = this.ve) {
     const q = this.J.luz[k], w = r.w, n = [0, 0, 0], l = [0, 0, 0]; let d = 0;
-    for (let c = 0; c < 3; c++) { for (let z = 0; z < 3; z++) n[c] += PI * r.zonas[z][c] * q.cielo[z * 3 + c]; for (let i = 0; i < 4; i++) if (w.p[i]) n[c] += r.sol[c] * w.p[i] * q.sol[w.k[i] * 3 + c]; this.J.grupos_luz.forEach((g, i) => { l[c] += lam[g] * this.color(g)[c] * q.lamparas[i * 3 + c] * .001; }); }
-    if (r.sol[1] > .01) for (let i = 0; i < 4; i++) d += w.p[i] * q.directo[w.k[i]]; d *= luma(r.sol) * Math.max(0, Math.sin(r.el * RAD)) * (k === 'balcon' ? 1 : .9);
+    this.J.grupos_luz.forEach((g, i) => { if (!lam[g]) return; const v = this.color(g); for (let c = 0; c < 3; c++) l[c] += lam[g] * v[c] * q.lamparas[i * 3 + c] * .001; });
+    for (let c = 0; c < 3; c++) { for (let z = 0; z < 3; z++) n[c] += PI * r.zonas[z][c] * q.cielo[z * 3 + c]; for (let i = 0; i < 4; i++) if (w.p[i]) n[c] += r.sol[c] * w.p[i] * q.sol[w.k[i] * 3 + c]; }
+    if (r.sol[0] > .01) for (let i = 0; i < 4; i++) d += w.p[i] * q.directo[w.k[i]]; d *= luma(r.sol) * Math.max(0, Math.sin(r.el * RAD)) * (k === 'balcon' ? 1 : .9);
     return { nat: n, dir: d, lam: l, total: luma(n) + d };
   }
-  calcula(hora, dia, rapido) {
-    const s = this.sol(hora, dia), c = rapido ? this.cielo2 : this.cielo, r = c.calcula(s.rel, s.el, this.e.tiempo, rapido); r.w = pesosSol(this.J.AZ, this.J.EL, s.rel, s.el);
-    const h = this.ext.horizonte; if (h) { const f = Math.max(0, Math.min(1, (s.el - h + .5) / .8)); r.sol = r.sol.map(v => v * f); } r.azReal = s.az; return r;
-  }
-  // Recalcula cielo y luces y las manda al motor
-  aplica() {
-    const e = this.e, r = this.r = this.calcula(e.hora, e.dia, false), W = TIEMPOS[e.tiempo]; this.cielo.sube(); this.ext.actualiza(r, W.nube, W.gris, e.hora);
-    const lam = this.J.grupos_luz.map(g => e.lam[g] ? this.color(g).map(v => v * e.lam[g]) : [0, 0, 0]), em = {}; this.J.grupos_luz.forEach((g, i) => em['led_' + g] = lam[i].map(v => v * (g === 'mesas' ? 1.5 : 5)));
-    em.pantalla = e.tv ? [.34, .36, .40] : [0, 0, 0];
-    const a = this.cuarto('sala'), b = this.cuarto('habitacion'), t = q => luma(q.nat) + luma(q.lam), Ein = Math.max(.004, (t(a) + t(b)) / 2), nat = Math.max(1e-5, (luma(a.nat) + luma(b.nat)) / 2), Eex = Math.max(1e-4, luma(r.horizontal));
-    const k = Math.min(1, (Math.max(nat, .02) / Math.max(Eex, .02)) ** .78), rs = luma(r.sol) / Ein; this.k = k; this.Ein = Ein; this.Eex = Eex;
-    U.uZonas.value.set(1, k, rs > 9 ? (9 / rs) ** .68 : 1, 1); U.uRefE.value.set(Ein, Math.max(Eex * .5, .004));
-    { const q = { sala: 'sala', cocina: 'cocina', hab: 'habitacion', bano: 'bano' }; this.J.sondas.forEach((s, i) => { this.motor.mat.sondas[i].uRefS.value = q[s] ? Math.max(.002, t(this.cuarto(q[s]))) : U.uRefE.value.y; }); }
-    this.motor.ilumina({ zonas: r.zonas, domo: r.domo, sol: r.sol, dir: r.dir, az: r.az, el: r.el, lamparas: lam, emision: em }); this.tabla = Object.fromEntries(CUARTOS_LUZ.map(([k]) => [k, this.cuarto(k)])); this.medido = 0; return r;
+  calcula(hora, dia, rapido) { const s = this.sol(hora, dia), c = rapido ? this.cielo2 : this.cielo, r = c.calcula(s.rel, s.el, this.e.tiempo, rapido); r.w = pesosSol(this.J.AZ, this.J.EL, s.rel, s.el); r.azReal = s.az; return r; }
+  // Las luces suben y bajan suave. Devuelve verdadero mientras cambian
+  atenua(dt) { let m = false; const V = this.ve, L = this.e.lam; for (const g in V) { const d = L[g] - V[g]; if (Math.abs(d) < .004) { if (V[g] !== L[g]) { V[g] = L[g]; m = true; } continue; } V[g] += d * (1 - Math.exp(-dt / (d > 0 ? .10 : .16))); m = true; } return m; }
+  // Recalcula cielo y luces y las manda al motor. rapido = a media resolución, mientras algo cambia
+  aplica(rapido = false, soloLuces = false) {
+    const e = this.e, W = TIEMPOS[e.tiempo], r = this.r = soloLuces && this.r ? this.r : this.calcula(e.hora, e.dia, false); if (!soloLuces) { this.cielo.sube(); this.ext.actualiza(r, W.nube, W.gris, e.hora, e.dia, W.sol); }
+    const lam = this.J.grupos_luz.map(g => this.ve[g] ? this.color(g).map(v => v * this.ve[g]) : [0, 0, 0]), em = {}; this.J.grupos_luz.forEach((g, i) => em['led_' + g] = lam[i].map(v => v * LUCES[g].k * (.35 + .65 * Math.min(1, this.ve[g]))));
+    this.tabla = Object.fromEntries(CUARTOS_LUZ.map(([k]) => [k, this.cuarto(k)])); const T = this.tabla, t = q => luma(q.nat) + luma(q.lam), a = T.sala, b = T.habitacion, Ein = Math.max(.004, (t(a) + t(b)) / 2), nat = Math.max(1e-5, (luma(a.nat) + luma(b.nat)) / 2), Eex = Math.max(1e-4, luma(r.horizontal));
+    // la cámara de los ojos: afuera hay cientos de veces más luz que adentro, y aun así se ven los dos
+    const noche = this.noche = sube(-2, -8, r.el), k = Math.min(1, (Math.max(nat, .02) / Math.max(Eex, .02)) ** .72) * (1 - .0 * noche), rs = luma(r.sol) / Ein; this.k = k; this.Ein = Ein; this.Eex = Eex;
+    U.uZonas.value.set(1, k, rs > 9 ? (9 / rs) ** .62 : 1, 1); U.uRefE.value.set(Ein, Math.max(Eex * .5, .004)); this.motor.ambiente = t(a);
+    const q = { hab: 'habitacion', lav: 'ropas' }; this.J.sondas.forEach((s, i) => { this.motor.mat.sondas[i].uRefS.value = s === 'balcon' ? U.uRefE.value.y : Math.max(.002, t(T[q[s] || s])); });
+    const lamp = luma(a.lam) + luma(T.comedor.lam) + luma(b.lam); this.motor.reflejaVentana = lamp > luma(r.zonas[1]) * .4 ? 1 : 0;
+    this.motor.ilumina({ zonas: r.zonas, domo: r.domo, sol: r.sol, dir: r.dir, az: r.az, el: r.el, lamparas: lam, emision: em }, rapido); return r;
   }
   // Exposición deseada según el cuarto donde está el observador
   objetivo(cuarto, abierto) {
     let E, c; if (abierto) { c = this.r.difusa.map((v, i) => v * .72 + this.r.sol[i] * U.uZonas.value.z * .10 + this.tabla.sala.lam[i]); E = luma(c); }
     else { const q = this.tabla[cuarto] || this.tabla.sala, k = cuarto === 'balcon' ? this.k : 1; c = q.nat.map((v, i) => (v + (k < 1 ? q.dir * this.r.sol[i] / Math.max(1e-4, luma(this.r.sol)) * .6 : 0)) * k + q.lam[i]); E = luma(c) + (cuarto === 'balcon' ? 0 : Math.min(q.dir, luma(q.nat)) * .15); }
-    const adap = v => 3.3 / (Math.max(v, .0009) ** .9), base = adap(E); let x = base; if (this.medido > 0) x = Math.max(base / 3.2, Math.min(base * 2.4, base ** .35 * adap(this.medido * 6.0) ** .65));
-    const s = luma(c), nat = cuarto === 'balcon' ? 1 : Math.min(1, luma((this.tabla[cuarto] || this.tabla.sala).nat) / Math.max(1e-5, s)), wb = .78 - .30 * nat; return { x, g: c.map(v => Math.max(.4, Math.min(2.6, (s / Math.max(1e-6, v)) ** wb))) };
+    const adap = v => 3.3 / (Math.max(v, .0014) ** .9), base = adap(E); let x = base; if (this.medido > 0) x = Math.max(base / 3.2, Math.min(base * 2.4, base ** .35 * adap(this.medido * 6.0) ** .65));
+    // de noche la imagen queda un poco más oscura que de día: así se siente de noche
+    x *= 1 - .26 * this.noche * (abierto ? .3 : 1);
+    const s = luma(c), nat = cuarto === 'balcon' ? 1 : Math.min(1, luma((this.tabla[cuarto] || this.tabla.sala).nat) / Math.max(1e-5, s)), wb = (.70 - .26 * nat) * (1 - .55 * sube(12, 2, this.r.el) * sube(-9, -3, this.r.el)); return { x, g: c.map(v => Math.max(.5, Math.min(2.0, (s / Math.max(1e-6, v)) ** wb))) };
   }
   // Acerca la exposición al objetivo; devuelve verdadero mientras cambia
   adapta(dt, cuarto, abierto, ya = false) {
     const o = this.objetivo(cuarto, abierto), f = ya ? 1 : 1 - Math.exp(-dt / .28), a = Math.log(o.x / this.expo); let m = Math.abs(a); this.expo *= Math.exp(a * f); for (let c = 0; c < 3; c++) { const d = o.g[c] - this.gan[c]; m = Math.max(m, Math.abs(d)); this.gan[c] += d * f; }
     const u = this.motor.pFin.uniforms; u.uExpo.value = this.expo; const l = luma(this.gan); u.uGan.value.set(...this.gan.map(v => v / l)); return m > .012;
   }
-  // Luz natural de cada cuarto a lo largo del día (de 5 a 20 h, cada 30 min)
-  dia24() { const H = []; for (let h = 5; h <= 20; h += .5) { const r = this.calcula(h, this.e.dia, true); H.push({ h, el: r.el, v: Object.fromEntries(CUARTOS_LUZ.map(([k]) => [k, this.cuarto(k, r, {}).total * 1000 || 0])) }); } return H; }
+  // Luz natural de cada cuarto a lo largo del día (de 6 a 21 h, cada 30 min)
+  dia24() { const H = []; for (let h = 6; h <= 21; h += .5) { const r = this.calcula(h, this.e.dia, true); H.push({ h, el: r.el, v: Object.fromEntries(CUARTOS_LUZ.map(([k]) => [k, this.cuarto(k, r, {}).total * 1000 || 0])) }); } return H; }
 }
 export const palabraLux = v => v < 10 ? 'Sin luz natural' : v < 50 ? 'Casi nada' : v < 150 ? 'Poca' : v < 300 ? 'Suave' : v < 1000 ? 'Buena' : v < 5000 ? 'Muy buena' : 'Muchísima';
 export const hora12 = h => { h = ((h % 24) + 24) % 24; let m = Math.round(h * 60); if (m >= 1440) m = 0; const H = m / 60 | 0; m %= 60; return `${H % 12 || 12}:${String(m).padStart(2, '0')} ${H < 12 ? 'a. m.' : 'p. m.'}`; };
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'], ND = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 export const fecha = d => { let m = 0; while (d > ND[m]) d -= ND[m++]; return `${d} de ${MESES[m]}`; };
-export { LUGARES, TIEMPOS, posicionSol };
+export { TIEMPOS, posicionSol };
