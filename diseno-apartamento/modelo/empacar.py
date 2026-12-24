@@ -287,7 +287,7 @@ def promedios(S, sal, tam):
 
 
 # ------------------------------------------------------------------ por dónde se puede caminar
-def camino(S, paso=.05, radio=.17, y0=.09, y1=1.9, libres=(), inicio=(5.2, 3.6)):
+def camino(S, paso=.05, radio=.17, y0=.09, y1=1.9, libres=(), inicio=(5.2, 3.6), terraza=True):
     """Celdas por donde cabe alguien. Las puertas no estorban: el visor las abre al pasar."""
     x0, z0, x1, z1 = -3.35, -.05, 10.45, 15.60
     W, H = round((x1 - x0) / paso), round((z1 - z0) / paso)
@@ -323,9 +323,9 @@ def camino(S, paso=.05, radio=.17, y0=.09, y1=1.9, libres=(), inicio=(5.2, 3.6))
         if k not in ('closet', 'abrigos'):
             for r in rs:
                 adentro |= (X > r[0]) & (X < min(r[1], 10.32)) & (Z > r[2]) & (Z < r[3])
-    # afuera, solo hasta la baranda
+    # afuera, solo hasta la baranda; la franja junto a la fachada une la terraza con la sala por la puerta corrediza
     from shapely import contains_xy
-    adentro &= (X > -.2) | (Z > 7.8) | contains_xy(obra.TERRAZA.buffer(-.06), X, Z)
+    adentro &= (X > -.2) | (Z > 7.8) | (contains_xy(obra.TERRAZA.buffer(-.06).union(shbox(-.4, .1, -.2, 7.7)), X, Z) if terraza else False)
     ok = (d > radio) & adentro
     lab, n = label(ok)
     ok = lab == lab[int((inicio[1] - z0) / paso), int((inicio[0] - x0) / paso)]
@@ -424,7 +424,7 @@ def principal():
         T = promedios(S, sal, TAM)
         nav, ok = camino(S)
         chico = {'tapete_sala', 'tapete_entrada', 'tapete_cama', 'tapete_hab', 'tapete_bano', 'tapete_tina', 'juguetes'}
-        navm, okm = camino(S, radio=.13, y0=.045, y1=.40, libres=chico)      # perro y gato pasan por debajo de la mesa
+        navm, okm = camino(S, radio=.13, y0=.045, y1=.40, libres=chico, terraza=False)      # perro y gato pasan por debajo de la mesa, pero no salen solos a la terraza
         celdas, idx, bits, quien = ocultas(S, orden, ((camino(S, radio=.09, y0=.96, y1=1.94), .98, 1.92), ((nav, ok), .3, 1.0), ((navm, okm), .15, .40)))
         celdas['idx'] = B.enteros(idx + 1, 2)
         celdas['bits'] = B.crudo(np.packbits(bits, axis=1))
